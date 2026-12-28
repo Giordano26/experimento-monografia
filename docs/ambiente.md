@@ -57,4 +57,4 @@ Para conferir:
 sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports net.netfilter.nf_conntrack_max
 ```
 
-Situação na fase 0: **ainda não aplicados**.
+Situação: aplicados pelo autor e conferidos em 28/12/2026, depois da fase 0. Falta conferir se voltam sozinhos após reiniciar o WSL.
