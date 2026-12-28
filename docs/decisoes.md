@@ -128,3 +128,10 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **`experimento/ensaio.py`** não está na lista de módulos da SPEC 13. Motivo: `cli.py` só lê os comandos.
 - **O resumo que o k6 imprime no fim não aparece na tela.** Ele mostra falhas e latência de cada combinação, e a SPEC 11.4 quer evitar que se decida olhando resultado.
 - **Se o k6 falhar, ele não diz o motivo,** porque REQ-A07 manda `--log-output=none`. O programa mostra o código de saída e como ver o erro à mão.
+
+## 28/12/2026: fase 8
+
+- **O planejador só calcula.** `plano.para_csv` devolve o conteúdo de `plano.csv`. Quem grava o arquivo é `preparar` (REQ-F03).
+- **A tabela dos 4 grupos não está no código.** Ele aplica a fórmula da SPEC 8.4, e um teste compara o resultado com a tabela.
+- **O valor de referência (REQ-G03) fica só no teste.** Motivo: ele prova que o algoritmo está certo. Durante a campanha, quem protege o plano é o hash da configuração (REQ-F03).
+- **B é recriado no primeiro teste de cada bloco, mesmo que a combinação se repita** na passagem da rodada da noite para a rodada 5 ou para as complementares. É o que diz o algoritmo ("o primeiro teste de cada combinação").

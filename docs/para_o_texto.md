@@ -17,6 +17,7 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 - [ ] **O orquestrador e o coletor rodam em uma CPU separada** das de A, B, C e banco. O serviço do Docker e o resto do sistema não estão presos a ela. (SPEC 3.4; `decisoes.md`, fase 6)
 - [ ] **Chegadas de Poisson: vale para os instantes planejados.** O coeficiente de variação deles foi 0,998. O dos enviados ficou entre 1,11 e 1,16, fora de 1 ± 5%. O critério foi fixado depois de ver o primeiro valor. A latência conta do instante planejado, então o atraso do gerador aparece na medida. (`gerador.md`; `decisoes.md`, fase 2)
 - [ ] **Relógio do WSL.** Com o acerto de hora do Ubuntu ligado, o relógio monotônico andava 8,3% devagar. Foi corrigido antes de qualquer dado, e as medidas de tempo de C foram repetidas, exceto a maior pausa de coleta de lixo. (`ambiente.md`)
+- [ ] **Ordem dos testes.** É sorteada por semente fixa, mas equilibrada: nas rodadas 1 a 4, cada combinação passa uma vez por cada quarto da noite, e cada quarto tem cada técnica ligada em metade das combinações. Dentro da combinação, a ordem dos cenários é sorteada. (SPEC 8.4, REQ-G01)
 
 ## Métricas e análise
 
@@ -36,6 +37,7 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 - [ ] **Fila do Tomcat no valor padrão.** É condição para o colapso de H1. (REQ-B02; SPEC 14, item 4)
 - [ ] **Falha total de C e falhas simultâneas em A e C não foram medidas.** (SPEC 2.3)
 - [ ] **Afirmações do texto que o experimento não testa.** Conferir a tabela da SPEC 2.3.
+- [ ] **Na rodada 5, a interação `adm`×`cb` se confunde com a noite.** Ela é dividida em quatro noites, um grupo de combinações em cada. A classificação é repetida sem essa rodada. (SPEC 8.4, REQ-N05)
 
 ## Depende dos dados
 
