@@ -67,3 +67,17 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **A tabela é criada por `schema.sql` quando B sobe.** A linha `consulta-fixa` entra com a zeragem (REQ-B08, fase 4).
 - **Os testes de B chamam o C de verdade,** na mesma JVM, com 300 vagas e tempo fixo.
 - **REQ-T05 fica com a conta da SPEC (4,3 s).** Ela não inclui a espera de até 250 ms por conexão do *pool* HTTP em cada tentativa. Com essa espera, o pior caso teórico seria 5,05 s, acima dos 5 s de A. Os parâmetros não mudam. Motivo: são 400 conexões para 200 threads, então ninguém deve esperar, e VAL08 reprova o teste em que isso ocorrer. Declarar no texto.
+
+## 28/12/2026: fase 4
+
+- **As técnicas vivem em `TecnicasEmUso`.** Técnica desligada é nula, e a camada não é montada. O filtro da admissão nem é criado sem o profile. A zeragem troca todos os objetos de uma vez.
+- **Os parâmetros das quatro técnicas chegam a B em todas as combinações.** Só os profiles mudam (REQ-T01). `GET /config` mostra apenas as técnicas ligadas.
+- **Os profiles vão por `GATEWAY_PROFILES`,** que o `compose.yml` entrega a B como `SPRING_PROFILES_ACTIVE`. Vazio é a `base`.
+- **Em `GET /config`, `espera_ms`, `multiplicador` e `variacao` do retry são os valores usados para criar o objeto.** O Resilience4j não os devolve. A prova de que valem é o teste que mede as esperas em C. Os outros valores são lidos dos objetos em uso.
+- **A consulta recusada recebe o mesmo 429 e o mesmo corpo do pagamento.** A SPEC só descreve o do pagamento.
+- **Quem espera na admissão entra por ordem de chegada,** e quem acabou de chegar não passa na frente.
+- **`POST /zerar` devolve 409 também se houver requisição na fila do Tomcat ou thread ocupada,** e não só dentro de B.
+- **`consulta-fixa` tem valor de 1.000 centavos e 0 tentativas.** A SPEC não os fixa. A linha só existe depois da primeira zeragem.
+- **Estados do circuito em `GET /estado`:** `FECHADO`, `ABERTO` e `SEMIABERTO`. A SPEC só dá o primeiro.
+- **`tentativas` conta só o que chegou ao cliente HTTP.** Recusa do bulkhead ou do circuito não soma.
+- **Alguns testes trocam um tempo** (espera da admissão, *timeout* de resposta ou mínimo de chamadas do circuito), para dar tempo de montar a situação. O `config.yml` não muda.
