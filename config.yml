@@ -1,0 +1,88 @@
+versao_spec: "1.0"
+campanha: final
+semente: 20261228
+limites:
+  bateria_horas: 12
+  reserva_final_s: 480
+  max_refacoes: 2
+  invalidos_seguidos_para: 3
+metrica:
+  slo_ms: 1000
+  delta_minimo: 0.05
+  delta_alerta: 0.08
+capacidade:
+  x_nominal: 283
+  x_min: 262.5
+  x_max: 290
+  arredondar: baixo
+gerador:
+  desistencia_ms: 5000
+  consultas_por_s: 20
+  vus_por_envio_s: 5.5
+  vus_folga: 400
+  jvm_vus: 1000
+gateway:
+  threads_max: 200
+  max_connections: 8192
+  accept_count: 100
+  pool_http: 400
+  pool_banco: 30
+  timeout_conexao_ms: 250
+  timeout_resposta_ms: 1000
+  timeout_obter_conexao_ms: 250
+  admissao: {limite: 40, fila: 20, espera_ms: 100}
+  bulkhead: {limite: 40, espera_ms: 0}
+  circuit_breaker: {janela_s: 10, minimo_chamadas: 20, limiar_pct: 30, aberto_s: 5, semiaberto_chamadas: 10}
+  retry: {tentativas: 3, espera_ms: 100, multiplicador: 2.0, variacao: 0.5}
+adquirente:
+  vagas: 30
+  media_ms: 105
+  cv: 0.2
+tempos_s:
+  aquecimento: 30
+  preparo_partida: 35
+  espera_desistencia: 6
+  drenagem_max: 120
+  jvm_aquecimento: 45
+  jvm_taxa: 800
+previsao_s: {zeragem: 5, drenagem: 12, exportacao: 7, reinicio: 75}
+cenarios:
+  S0:  {fases: [[0, 120, 0.8]], coorte: [0, 120]}
+  SA1: {fases: [[0, 120, 1.5]], coorte: [0, 120]}
+  SA2: {fases: [[0, 30, 1.5], [30, 150, 0.8]], coorte: [0, 150], recuperacao_de: 30}
+  SC1: {fases: [[0, 240, 0.8]], coorte: [0, 120], recuperacao_de: 120, c: {de: 0, ate: 120, media_ms: 500, rede_ms: 0, erro: 0.0}}
+  SC2: {fases: [[0, 120, 0.8]], coorte: [0, 120], c: {de: 0, ate: 120, media_ms: 105, rede_ms: 600, erro: 0.0}}
+  SC3: {fases: [[0, 120, 0.8]], coorte: [0, 120], c: {de: 0, ate: 120, media_ms: 105, rede_ms: 0, erro: 0.1}}
+  SC4: {fases: [[0, 120, 0.8]], coorte: [0, 120], c: {de: 0, ate: 120, media_ms: 105, rede_ms: 0, erro: 0.4}}
+  L050: {fases: [[0, 120, 0.5]], coorte: [0, 120]}
+  L090: {fases: [[0, 120, 0.9]], coorte: [0, 120]}
+  L110: {fases: [[0, 120, 1.1]], coorte: [0, 120]}
+  L125: {fases: [[0, 120, 1.25]], coorte: [0, 120]}
+  L200: {fases: [[0, 120, 2.0]], coorte: [0, 120]}
+complementares:
+  "adm@60": {base: "adm", troca: {admissao.limite: 60}, cenarios: [SC1]}
+  "adm@60+blk": {base: "adm+blk", troca: {admissao.limite: 60}, cenarios: [SC1]}
+  "adm@80": {base: "adm", troca: {admissao.limite: 80}, cenarios: [SC1]}
+  "adm@80+blk": {base: "adm+blk", troca: {admissao.limite: 80}, cenarios: [SC1]}
+  "cb@50": {base: "cb", troca: {circuit_breaker.limiar_pct: 50}, cenarios: [SC4]}
+  "adm+cb@50": {base: "adm+cb", troca: {circuit_breaker.limiar_pct: 50}, cenarios: [SC4]}
+  "blk+cb@50": {base: "blk+cb", troca: {circuit_breaker.limiar_pct: 50}, cenarios: [SC4]}
+  "cb@50+rt": {base: "cb+rt", troca: {circuit_breaker.limiar_pct: 50}, cenarios: [SC4]}
+  "adm+blk+cb@50+rt": {base: "adm+blk+cb+rt", troca: {circuit_breaker.limiar_pct: 50}, cenarios: [SC4]}
+  "base@curva": {base: "base", troca: {}, cenarios: [L050, L090, L110, L125, L200]}
+  "adm+blk+cb+rt@curva": {base: "adm+blk+cb+rt", troca: {}, cenarios: [L050, L090, L110, L125, L200]}
+conferencia:
+  s0_base_y_min: 0.99
+  s0_base_p50_tolerancia: 0.15
+  sa1_blk_vazao_tolerancia: 0.05
+  disco_livre_gb: 20
+  windows_memoria_livre_gb: 2
+  cpu_ocioso_min_pct: 85
+recursos:
+  gateway: {cpus: "0-3", memoria: 2g, heap: 1g}
+  adquirente: {cpus: "4-5", memoria: 3g, heap: 2g}
+  gerador: {cpus: "6-7", memoria: 2g}
+  postgres: {cpus: "8", memoria: 1536m, tmpfs: 768m}
+  orquestrador: {cpus: "9"}
+backup:
+  destino: /mnt/c/experimento-backup
