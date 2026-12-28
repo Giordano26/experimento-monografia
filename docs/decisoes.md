@@ -21,3 +21,16 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **Circuit breaker sem `recordExceptions`.** Só `BulkheadFullException` está em `ignoreExceptions`. Assim, toda outra exceção conta como falha, inclusive uma inesperada. Com uma lista em `recordExceptions`, a que faltasse contaria como sucesso (SPEC 5.1).
 - **`experimento/configuracao.py`** não está na lista de módulos da SPEC 13. Motivo: um só lugar lê o `config.yml`.
 - **C já responde `GET /saude`** na fase 0. Motivo: o contêiner precisa de um programa em pé para se conferirem os limites.
+
+## 28/12/2026: fase 1
+
+- **Quem é a "n-ésima chamada" (REQ-C07):** a n-ésima a chegar. O número (`seq`, a partir de 0) e os dois sorteios saem juntos, na chegada. O efeito do sorteio (tempo e falha) usa o trecho da agenda em que o atendimento começa.
+- **Drenagem:** só o atendimento vira 1 ms. O erro e o atraso de rede do trecho continuam valendo. A chamada que já estava em atendimento quando veio o comando termina no tempo normal, com `drenagem=0`.
+- **Sem agenda, C usa sementes fixas** (0 para tempo, 1 para falha). Motivo: a SPEC só dá sementes junto com a agenda, e C responde antes de receber uma.
+- **`agendaAtiva`** significa "há agenda carregada desde o último `/zerar`", e não "estamos dentro de um trecho".
+- **`falhou`, `cobrou` e `drenagem` são 0 ou 1** no CSV, como a SPEC 8.2 já escreve `drenagem=1`.
+- **Pedido inválido recebe 400 e método errado, 405.** Não contam como chamada. O `idPagamento` só aceita letras, números, `_`, `.` e `-`, que é o que REQ-A05 e REQ-G04 geram. Assim, o CSV não precisa de aspas.
+- **JSON lido com expressões regulares.** O JDK não tem leitor de JSON, e C não pode ter biblioteca (REQ-C01).
+- **Vagas, média e coeficiente de variação chegam a C por variáveis de ambiente,** do `config.yml` (REQ-F01). Falta de uma delas impede C de subir.
+- **Testes Java de C rodam com `nodelay=true`,** como no contêiner. Sem isso, cada resposta atrasa ~44 ms.
+- **Testes no contêiner usam a imagem `-teste`** (REQ-X05) e o projeto `experimento-teste` do Docker. Precisam das portas de C livres e não devem rodar junto com outra carga: medem tempo.

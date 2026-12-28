@@ -9,20 +9,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from experimento import cli, configuracao
+from apoio import compose
+from experimento import cli
 
 RAIZ = Path(__file__).resolve().parent.parent
 SPEC = (RAIZ / "SPEC.md").read_text(encoding="utf-8")
 GIB = 1024**3
-
-
-def compose(*argumentos: str) -> str:
-    """Roda o docker compose em um projeto separado, para nao tocar no do experimento."""
-    ambiente = os.environ | configuracao.variaveis_do_compose(configuracao.carregar())
-    comando = ["docker", "compose", "-p", "experimento-teste", *argumentos]
-    r = subprocess.run(comando, cwd=RAIZ, env=ambiente, capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr
-    return r.stdout
 
 
 def test_req_h01_hipoteses_sao_copia_da_spec():

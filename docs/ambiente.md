@@ -58,3 +58,18 @@ sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports net.netfilt
 ```
 
 Situação: aplicados pelo autor e conferidos em 28/12/2026, depois da fase 0. Voltam sozinhos após reiniciar o WSL (conferido no mesmo dia, com o Docker no ar).
+
+## Sistema C no contêiner (fase 1)
+
+Medido em 28/12/2026 por `testes/test_adquirente.py`, com os limites e a JVM do `compose.yml`. Para repetir: `.venv/bin/pytest -q testes/test_adquirente.py`.
+
+| Medida | Valor | Limite |
+|---|---|---|
+| 17.000 chamadas simultâneas, atendimento de 5 s | 30 em atendimento, o resto na fila | 30 |
+| Maior lacuna nas amostras, com elas retidas | 111 ms | 600 ms |
+| Pico de memória do contêiner | 2.286 MB, dos quais 2.048 MB são o heap reservado na partida | 3.072 MB |
+| Heap em uso após a última coleta (medida à parte, com `-Xlog:gc`) | 456 MB; maior pausa de 31 ms | 2.048 MB |
+| Vazão com 30 vagas e 105 ms, saturado por 30 s | 284,9/s | 262 a 290/s |
+| Atendimento fixo de 105 ms, 25 chamadas juntas | mediana de 108,5 ms | 112 ms |
+| Rede +600 ms a 0,8x por 30 s | 6.762 de 6.792 concluídas nos 30 s; fila máxima 0 | sem fila crescente |
+| `nanoTime` do contêiner contra `monotonic_ns` do Python | nenhuma diferença visível; chamada mais longa de 1,4 ms | 50 ms |
