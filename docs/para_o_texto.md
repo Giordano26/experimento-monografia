@@ -26,6 +26,9 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 - [ ] **L = X·W não é resultado.** Serve só para conferir a instrumentação. (SPEC 1.2)
 - [ ] **Sem teste de significância,** e por quê. (REQ-N04)
 - [ ] **Cobertura não é probabilidade.** Conta situações testadas, não a frequência delas na prática. (SPEC 9.8)
+- [ ] **Como um teste é aceito ou refeito.** São 14 critérios fixados antes dos dados. Nenhum olha y nem r, e um teste em colapso é válido. (SPEC 8.6; `decisoes.md`, fase 7)
+- [ ] **O que W[c] mede.** É a média por pagamento da soma das chamadas a C. Ficam fora os pagamentos que só saíram de B durante a drenagem, porque C responde em 1 ms nesse período. (SPEC 9.2; `decisoes.md`, fase 7)
+- [ ] **"Não voltou em 120 s" não é número.** Não entra em média nem vira 120. (SPEC 9.2)
 
 ## Limitações e ameaças à validade
 

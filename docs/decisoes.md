@@ -106,3 +106,25 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **As chaves do `config.yml`, sem os valores, ficam em `configuracao.py`.** É com essa lista que se acha chave a mais ou a menos (REQ-F01). Os nomes dos cenários e das complementares também são conferidos.
 - **Sem `calibracao.json`, pedir o x medido é erro.** O x nominal só sai quando é pedido de propósito (REQ-F02).
 - **Os testes de ponta a ponta usam SC1 curto:** aquecimento de 10 s, 10 s de C lento e 10 s de volta. No teste da drenagem, C fica lento os 20 s da carga, para sobrar fila.
+
+## 28/12/2026: fase 7
+
+- **Julgar faz parte de `executar`** (SPEC 8.2, passo 6). O programa lê de volta os arquivos gravados e julga o que está no disco. O julgamento só vê os arquivos, o manifesto e o `config.yml`.
+- **Dois campos novos no manifesto:** `invariantes` (duplicidade e falso "não cobrado") e `conteineres` (quem reiniciou e quem estourou a memória, para VAL12). `validade` ganhou `alertas`, onde entra a CPU de B acima de 85%.
+- **`valor` de um critério pode ter vários números.** VAL02, por exemplo, guarda p99 e máximo. O que não pôde ser medido fica nulo e reprova.
+- **VAL01 refaz a lista de chegadas pelas sementes do manifesto** e confere cada envio, e não só a contagem.
+- **VAL02 olha os pagamentos da coorte.** As consultas saem do mesmo gerador e não entram na conta.
+- **VAL05 e VAL06: um trecho é um período em que o estado de C não muda** (antes, durante e depois da agenda). Sem agenda, o teste inteiro é um trecho. VAL06 usa o mesmo mínimo de 100 chamadas de VAL05.
+- **VAL09 conta as chamadas de B que não chegaram a C:** soma de `tentativas` em B menos as linhas de `c_chamadas`. Motivo: o código `C_INACESSIVEL` só mostra a última tentativa, e o retry esconderia as outras. O critério ficaria mais brando nas combinações com `rt`.
+- **VAL10 compara estado, código e tentativas,** pagamento por pagamento. Recusa da admissão não tem linha no banco. Resposta 400 ou 500 de B nunca bate, e reprova.
+- **VAL13 e VAL14 usam a coorte como janela.** Em VAL14, os 5% são sobre o L dos registros. As consultas entram, porque também ocupam threads.
+- **W[c] só usa pagamentos que saíram de B antes da drenagem.** Depois dela, C responde em 1 ms, e a média cairia sem motivo real.
+- **Percentis com interpolação linear,** o padrão do pandas.
+- **Tempo de recuperação:** "não voltou" é nulo. Cenário sem fim de falha não tem o campo. Grupo de 5 s sem nenhum pagamento conta como ruim.
+- **As invariantes olham o teste inteiro,** e não só a coorte: são defeito de código em qualquer instante.
+- **O ensaio grava em `saida/ensaio/<data-hora>/`,** fora de `campanha/` e do git. No fim, remove os contêineres e libera as portas. Se for interrompido, deixa os contêineres, para se lerem os logs.
+- **No ensaio, teste inválido não para a sequência, mas o comando termina com erro.** Violação de invariante para na hora.
+- **O aquecimento da JVM no ensaio dura os 45 s normais.** A SPEC só encurta aquecimento do teste, janela e volta.
+- **`experimento/ensaio.py`** não está na lista de módulos da SPEC 13. Motivo: `cli.py` só lê os comandos.
+- **O resumo que o k6 imprime no fim não aparece na tela.** Ele mostra falhas e latência de cada combinação, e a SPEC 11.4 quer evitar que se decida olhando resultado.
+- **Se o k6 falhar, ele não diz o motivo,** porque REQ-A07 manda `--log-output=none`. O programa mostra o código de saída e como ver o erro à mão.
