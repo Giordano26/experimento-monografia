@@ -1,5 +1,6 @@
 package br.usp.experimento.gateway;
 
+import java.util.Optional;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -32,6 +33,12 @@ class Banco {
     void finalizar(String idPagamento, String estado, String codigo, int tentativas, long finalizadoNs) {
         pagamentos.update("UPDATE pagamento SET estado = ?, codigo = ?, tentativas = ?, finalizado_ns = ? "
                 + "WHERE id_pagamento = ?", estado, codigo, tentativas, finalizadoNs, idPagamento);
+    }
+
+    /** O estado do pagamento, ou vazio se ele nao existe. Usa o mesmo pool dos pagamentos. */
+    Optional<String> estado(String idPagamento) {
+        return pagamentos.queryForList("SELECT estado FROM pagamento WHERE id_pagamento = ?", String.class,
+                idPagamento).stream().findFirst();
     }
 
     /** Esvazia a tabela e recria a linha que as consultas leem (SPEC 5.4). */

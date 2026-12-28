@@ -3,12 +3,17 @@ package br.usp.experimento.gateway;
 import io.github.resilience4j.bulkhead.BulkheadFullException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** POST /pagamentos: grava RECEBIDO, cobra em C, grava o estado final e responde (SPEC 5.3). */
+/**
+ * POST /pagamentos: grava RECEBIDO, cobra em C, grava o estado final e responde.
+ * GET /pagamentos/{id}: so le o banco (SPEC 5.3).
+ */
 @RestController
 class Pagamentos {
 
@@ -64,6 +69,12 @@ class Pagamentos {
         }
         banco.finalizar(id, estado, requisicao.codigo, requisicao.tentativas, System.nanoTime());
         return resposta;
+    }
+
+    /** Nao chama C. A admissao, quando ligada, ja agiu no filtro. */
+    @GetMapping("/pagamentos/{id}")
+    ResponseEntity<Situacao> consultar(@PathVariable("id") String id) {
+        return ResponseEntity.of(banco.estado(id).map(Situacao::new));
     }
 
     /** Se houve tentativa antes, ela falhou sem cobranca: so essas se repetem. Por isso "cobrado" e sempre false. */

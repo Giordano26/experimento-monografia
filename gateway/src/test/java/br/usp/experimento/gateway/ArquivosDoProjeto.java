@@ -44,6 +44,10 @@ final class ArquivosDoProjeto {
         return (int) mapa(ler("config.yml").get("gerador")).get("desistencia_ms");
     }
 
+    static long sloMs() {
+        return (int) mapa(ler("config.yml").get("metrica")).get("slo_ms");
+    }
+
     static String imagemDoPostgres() {
         return (String) mapa(mapa(ler("compose.yml").get("services")).get("postgres")).get("image");
     }
