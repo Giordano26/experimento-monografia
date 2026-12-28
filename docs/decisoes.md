@@ -34,3 +34,18 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **Vagas, média e coeficiente de variação chegam a C por variáveis de ambiente,** do `config.yml` (REQ-F01). Falta de uma delas impede C de subir.
 - **Testes Java de C rodam com `nodelay=true`,** como no contêiner. Sem isso, cada resposta atrasa ~44 ms.
 - **Testes no contêiner usam a imagem `-teste`** (REQ-X05) e o projeto `experimento-teste` do Docker. Precisam das portas de C livres e não devem rodar junto com outra carga: medem tempo.
+
+## 28/12/2026: fase 2
+
+- **Semente (REQ-G05):** os 8 primeiros bytes são lidos do mais para o menos significativo (*big-endian*), a ordem em que o SHA-256 é escrito.
+- **Consultas seguem a mesma regra dos pagamentos:** uma só sequência de sorteios, e o relógio do sorteio recomeça em cada trecho. A SPEC diz isso "por fluxo", e a consulta é um fluxo.
+- **Arredondar antes de comparar com o fim do trecho.** Uma chegada a 119.999,9996 ms viraria 120.000,000 no arquivo e cairia fora do trecho.
+- **Nomes em `fase`:** `aquecimento`, `fase1`, `fase2`, na ordem do `config.yml`. A SPEC não os fixa.
+- **`fase` sai do ms da lista, e não de `planejado_ns`.** É o mesmo instante, mas sem a pequena correção do relógio, que poderia trocar a fase de quem chega junto da fronteira.
+- **O aquecimento a 0,8x fica em `criterios.py`** (`AQUECIMENTO_MULTIPLO`), porque não tem chave no `config.yml`.
+- **Envio sem resposta guarda `http` = 0,** como o k6 anota.
+- **Lista, sementes e conversão ficam em `experimento/chegadas.py`; a partida do k6, em `experimento/execucao.py`.** São módulos da SPEC 13. A fase 6 completa o segundo.
+- **Validação do gerador (REQ-A09):** as consultas vão para `GET /saude` de C, porque C não tem rota de consulta. Antes dos 60 s a 2,0x há 30 s a 0,8x, para haver dois trechos a contar.
+- **Testes do gerador medem tempo.** Não devem rodar junto com outra carga.
+- **O ±5% do coeficiente de variação (REQ-A09) vale para os intervalos planejados.** Decisão do autor, em 28/12/2026, depois de ver os enviados darem 1,111. A SPEC não dizia quais. Motivo: esse critério confere o sorteio; o envio já é julgado pelo atraso, com p99 de até 50 ms. O valor dos enviados fica em `docs/gerador.md`.
+- **Acerto de hora do Ubuntu desligado.** Motivo: com ele ligado, o relógio monotônico andou 8,3% devagar e o de parede saltava (`docs/ambiente.md`).

@@ -61,15 +61,28 @@ Situação: aplicados pelo autor e conferidos em 28/12/2026, depois da fase 0. V
 
 ## Sistema C no contêiner (fase 1)
 
-Medido em 28/12/2026 por `testes/test_adquirente.py`, com os limites e a JVM do `compose.yml`. Para repetir: `.venv/bin/pytest -q testes/test_adquirente.py`.
+Repetido em 28/12/2026, às 13:22, depois da correção do relógio (abaixo), por `testes/test_adquirente.py`, com os limites e a JVM do `compose.yml`. Para repetir: `.venv/bin/pytest -q testes/test_adquirente.py`.
 
 | Medida | Valor | Limite |
 |---|---|---|
 | 17.000 chamadas simultâneas, atendimento de 5 s | 30 em atendimento, o resto na fila | 30 |
-| Maior lacuna nas amostras, com elas retidas | 111 ms | 600 ms |
-| Pico de memória do contêiner | 2.286 MB, dos quais 2.048 MB são o heap reservado na partida | 3.072 MB |
-| Heap em uso após a última coleta (medida à parte, com `-Xlog:gc`) | 456 MB; maior pausa de 31 ms | 2.048 MB |
-| Vazão com 30 vagas e 105 ms, saturado por 30 s | 284,9/s | 262 a 290/s |
+| Maior lacuna nas amostras, com elas retidas | 128 ms | 600 ms |
+| Pico de memória do contêiner | 2.269 MB, dos quais 2.048 MB são o heap reservado na partida | 3.072 MB |
+| Heap em uso após a última coleta (medida à parte, com `-Xlog:gc`) | 456 MB; maior pausa de 31 ms (não repetida; medida com o relógio 8,3% lento) | 2.048 MB |
+| Vazão com 30 vagas e 105 ms, saturado por 30 s | 283,8/s | 262 a 290/s |
 | Atendimento fixo de 105 ms, 25 chamadas juntas | mediana de 108,5 ms | 112 ms |
-| Rede +600 ms a 0,8x por 30 s | 6.762 de 6.792 concluídas nos 30 s; fila máxima 0 | sem fila crescente |
-| `nanoTime` do contêiner contra `monotonic_ns` do Python | nenhuma diferença visível; chamada mais longa de 1,4 ms | 50 ms |
+| Rede +600 ms a 0,8x por 30 s | 6.761 de 6.792 concluídas nos 30 s; fila máxima 0 | sem fila crescente |
+| `nanoTime` do contêiner contra `monotonic_ns` do Python | nenhuma diferença visível; chamada mais longa de 1,6 ms | 50 ms |
+
+## Defeito do relógio do WSL (achado e corrigido na fase 2)
+
+| Medida, em 28/12/2026 | 13:11, com defeito | 13:18, corrigido |
+|---|---|---|
+| `tick` do núcleo (`adjtimex`, só leitura) | 9167 | 10000 |
+| Relógio monotônico contra o do Windows | 0,917 (35 s) | 1,000 (55 s) |
+| Saltos do relógio de parede | +2,9 s a cada ~35 s | nenhum em 60 s |
+
+- `nanoTime` e `monotonic_ns` andavam 8,3% devagar: um atendimento de "105 ms" durava ~115 ms de verdade.
+- Correção, feita pelo autor: `sudo timedatectl set-ntp false` no Ubuntu e `wsl --shutdown` no PowerShell. A hora continua a ser acertada pelo Windows.
+- Causa provável, não provada: dois ajustes de hora ao mesmo tempo, o do Hyper-V e o `systemd-timesyncd`.
+- Para conferir: `timedatectl` tem de mostrar `NTP service: inactive`.
