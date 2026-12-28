@@ -1,16 +1,117 @@
-"""Metricas de um teste (SPEC 9.2). Por enquanto, so a das consultas; as outras entram na fase 7."""
+"""Metricas de um teste (SPEC 9.1 e 9.2), a partir dos arquivos dele. Nao decide nada."""
 
+from pathlib import Path
+from typing import Any
+
+import numpy as np
 import pandas as pd
 
+from analise import reconciliacao
+from experimento import criterios
+
 MS = 1_000_000
+S = 1_000_000_000
+ARQUIVOS = ("a_pagamentos", "a_consultas", "b_requisicoes", "b_amostras", "b_banco", "c_chamadas", "c_amostras",
+            "recursos")
+TEXTOS = ("id_pagamento", "codigo", "cobrado")  # vazio e "", e nao "faltando"
+
+Janela = tuple[int, int]  # inicio e fim, em ns, no relogio monotonico; o fim fica de fora
 
 
-def consultas_no_prazo(consultas: pd.DataFrame, janela_ns: tuple[int, int], slo_ms: float) -> float:
-    """Consultas com 200 em ate slo_ms, contado do instante planejado, sobre as ofertadas na janela (REQ-M02).
+def ler_teste(pasta: Path) -> dict[str, pd.DataFrame]:
+    """Os 8 arquivos da SPEC 7.4, pelo nome."""
+    dados = {}
+    for nome in ARQUIVOS:
+        tabela = pd.read_csv(pasta / f"{nome}.csv.gz", dtype=dict.fromkeys(TEXTOS, str))
+        dados[nome] = tabela.fillna({coluna: "" for coluna in TEXTOS if coluna in tabela})
+    return dados
 
-    janela_ns: inicio e fim da coorte, no relogio monotonico. Vale o instante planejado (REQ-M01).
-    """
-    inicio_ns, fim_ns = janela_ns
-    ofertadas = consultas[(consultas["planejado_ns"] >= inicio_ns) & (consultas["planejado_ns"] < fim_ns)]
+
+def janela_ns(t0_ns: int, inicio_s: float, fim_s: float) -> Janela:
+    return t0_ns + round(inicio_s * S), t0_ns + round(fim_s * S)
+
+
+def na_janela(tabela: pd.DataFrame, janela: Janela, coluna: str = "planejado_ns") -> pd.DataFrame:
+    """Em pagamentos e consultas, vale o instante planejado (REQ-M01)."""
+    return tabela[(tabela[coluna] >= janela[0]) & (tabela[coluna] < janela[1])]
+
+
+def categorias(pagamentos: pd.DataFrame, slo_ms: float) -> pd.Series:
+    """A categoria de cada pagamento (SPEC 9.1). A latencia conta do instante planejado."""
+    http, codigo = pagamentos["http"], pagamentos["codigo"]
+    no_prazo = pagamentos["recebido_ns"] - pagamentos["planejado_ns"] <= slo_ms * MS
+    regras = {
+        "SUCESSO": (http == 200) & no_prazo,
+        "SUCESSO_TARDIO": (http == 200) & ~no_prazo,
+        "RECUSA_ADMISSAO": http == 429,
+        "RECUSA_BULKHEAD": (http == 503) & (codigo == "BULKHEAD_CHEIO"),
+        "RECUSA_CIRCUITO": (http == 503) & (codigo == "CIRCUITO_ABERTO"),
+        "FALHA_INFORMADA": http == 502,
+        "DESCONHECIDO": http == 202}
+    return pd.Series(np.select(list(regras.values()), list(regras), default="SEM_RESPOSTA"), index=pagamentos.index)
+
+
+def consultas_no_prazo(consultas: pd.DataFrame, janela: Janela, slo_ms: float) -> float:
+    """Consultas com 200 em ate slo_ms, contado do instante planejado, sobre as ofertadas na janela (REQ-M02)."""
+    ofertadas = na_janela(consultas, janela)
     latencia_ns = ofertadas["recebido_ns"] - ofertadas["planejado_ns"]
     return float(((ofertadas["http"] == 200) & (latencia_ns <= slo_ms * MS)).mean())
+
+
+def tempo_de_recuperacao_s(pagamentos: pd.DataFrame, janela: Janela, slo_ms: float) -> float | None:
+    """Do fim da falha ao primeiro de 3 grupos seguidos de 5 s com 95% de sucesso no prazo. None: nao voltou.
+
+    janela: do fim da falha ao fim da carga.
+    """
+    depois = na_janela(pagamentos, janela)
+    grupo = (depois["planejado_ns"] - janela[0]) // (criterios.RECUPERACAO_GRUPO_S * S)
+    sucesso = (categorias(depois, slo_ms) == "SUCESSO").groupby(grupo).mean()
+    seguidos = 0
+    for i in range((janela[1] - janela[0]) // (criterios.RECUPERACAO_GRUPO_S * S)):
+        seguidos = seguidos + 1 if sucesso.get(i, 0) >= criterios.RECUPERACAO_SUCESSO_MIN else 0
+        if seguidos == criterios.RECUPERACAO_GRUPOS_SEGUIDOS:
+            return float((i + 1 - seguidos) * criterios.RECUPERACAO_GRUPO_S)
+    return None
+
+
+def calcular(dados: dict[str, pd.DataFrame], manifesto: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    """As metricas da SPEC 9.2, na coorte do cenario. As duas invariantes ficam em `reconciliacao`."""
+    cenario = config["cenarios"][manifesto["cenario"]]
+    slo_ms = config["metrica"]["slo_ms"]
+    t0_ns = manifesto["t0Ns"]
+    coorte = janela_ns(t0_ns, *cenario["coorte"])
+    duracao_s = (coorte[1] - coorte[0]) / S
+    inicio_da_drenagem_ns = t0_ns + round((manifesto["duracaoS"]["carga"] - config["tempos_s"]["aquecimento"]) * S)
+
+    pagamentos = na_janela(dados["a_pagamentos"], coorte)
+    categoria = categorias(pagamentos, slo_ms)
+    com_200 = pagamentos[pagamentos["http"] == 200]
+    latencia_ms = (com_200["recebido_ns"] - com_200["planejado_ns"]) / MS
+
+    chamadas = dados["c_chamadas"]
+    chamadas_na_janela = na_janela(chamadas[chamadas["drenagem"] == 0], coorte, "chegada_ns")
+
+    b = dados["b_requisicoes"]
+    # Quem saiu de B depois do inicio da drenagem teve C a 1 ms, e nao no tempo do cenario.
+    chamaram_c = b[b["id_pagamento"].isin(pagamentos["id_pagamento"]) & (b["tentativas"] > 0)
+                   & (b["saida_ns"] <= inicio_da_drenagem_ns)]
+    threads = na_janela(dados["b_amostras"], coorte, "t_ns")["threadsOcupadas"]
+
+    metricas = {
+        "ofertadas": len(pagamentos),
+        "categorias": categoria.value_counts(normalize=True).to_dict(),
+        "y": float((categoria == "SUCESSO").mean()),
+        "vazao_util": float((categoria == "SUCESSO").sum() / duracao_s),
+        "r": float(reconciliacao.sem_confirmacao(pagamentos, chamadas).mean()),
+        "latencia_p50_ms": float(latencia_ms.quantile(0.50)),
+        "latencia_p95_ms": float(latencia_ms.quantile(0.95)),
+        "latencia_p99_ms": float(latencia_ms.quantile(0.99)),
+        "pressao": len(chamadas_na_janela) / (manifesto["xReqS"] * duracao_s),
+        "amplificacao": len(chamadas_na_janela) / max(1, chamadas_na_janela["id_pagamento"].nunique()),
+        "consultas_no_prazo": consultas_no_prazo(dados["a_consultas"], coorte, slo_ms),
+        "pool_cheio": float((threads >= criterios.POOL_CHEIO_THREADS).mean()),
+        "w_c_ms": float(chamaram_c["tempo_c_us"].mean() / 1000)}
+    if "recuperacao_de" in cenario:
+        volta = janela_ns(t0_ns, cenario["recuperacao_de"], cenario["fases"][-1][1])
+        metricas["tempo_de_recuperacao_s"] = tempo_de_recuperacao_s(dados["a_pagamentos"], volta, slo_ms)
+    return metricas
