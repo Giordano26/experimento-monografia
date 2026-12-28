@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.TreeMap;
 import org.yaml.snakeyaml.Yaml;
 
 /** Le config.yml e compose.yml, para os testes nao repetirem valores. */
@@ -16,6 +17,24 @@ final class ArquivosDoProjeto {
     /** Uma tecnica da secao "gateway" do config.yml, por exemplo "retry". */
     static Map<String, Object> tecnica(String nome) {
         return mapa(mapa(ler("config.yml").get("gateway")).get(nome));
+    }
+
+    /** Os parametros simples da secao "gateway", sem as tecnicas. */
+    static Map<String, Object> gatewaySemTecnicas() {
+        var simples = new TreeMap<>(mapa(ler("config.yml").get("gateway")));
+        simples.values().removeIf(valor -> valor instanceof Map);
+        return simples;
+    }
+
+    /** Os mesmos, com os nomes das variaveis de ambiente que B recebe: GATEWAY_THREADS_MAX... */
+    static Map<String, String> variaveisDoGateway() {
+        var variaveis = new TreeMap<String, String>();
+        gatewaySemTecnicas().forEach((nome, valor) -> variaveis.put("GATEWAY_" + nome.toUpperCase(), valor.toString()));
+        return variaveis;
+    }
+
+    static int desistenciaDeAMs() {
+        return (int) mapa(ler("config.yml").get("gerador")).get("desistencia_ms");
     }
 
     static String imagemDoPostgres() {

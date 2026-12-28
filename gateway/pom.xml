@@ -32,6 +32,10 @@
       <artifactId>postgresql</artifactId>
       <scope>runtime</scope>
     </dependency>
+    <dependency>
+      <groupId>org.apache.httpcomponents.client5</groupId>
+      <artifactId>httpclient5</artifactId>
+    </dependency>
 
     <!-- REQ-V01: biblioteca pura, sem starter e sem anotacoes -->
     <dependency>
@@ -60,6 +64,13 @@
       <artifactId>testcontainers-postgresql</artifactId>
       <scope>test</scope>
     </dependency>
+    <!-- Os testes de B chamam o C de verdade. Nao entra no jar de B. -->
+    <dependency>
+      <groupId>br.usp.experimento</groupId>
+      <artifactId>adquirente</artifactId>
+      <version>1.0</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>
@@ -68,6 +79,13 @@
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+      <plugin>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <!-- Como no compose.yml: sem isto, C e o admin de B atrasam ~44 ms por resposta (REQ-I01). -->
+          <argLine>-Dsun.net.httpserver.nodelay=true</argLine>
+        </configuration>
       </plugin>
     </plugins>
   </build>

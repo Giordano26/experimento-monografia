@@ -12,15 +12,10 @@ import org.springframework.boot.web.server.servlet.context.ServletWebServerAppli
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 /** O gateway sobe com Tomcat e fala com o PostgreSQL da mesma imagem do compose.yml. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ContextoTest {
-
-    private static final PostgreSQLContainer BANCO = new PostgreSQLContainer(
-            DockerImageName.parse(ArquivosDoProjeto.imagemDoPostgres()).asCompatibleSubstituteFor("postgres"));
 
     @Autowired
     private ServletWebServerApplicationContext contexto;
@@ -29,11 +24,8 @@ class ContextoTest {
     private JdbcTemplate jdbc;
 
     @DynamicPropertySource
-    static void banco(DynamicPropertyRegistry propriedades) {
-        BANCO.start(); // o Testcontainers remove o conteiner ao fim da JVM
-        propriedades.add("spring.datasource.url", BANCO::getJdbcUrl);
-        propriedades.add("spring.datasource.username", BANCO::getUsername);
-        propriedades.add("spring.datasource.password", BANCO::getPassword);
+    static void parametros(DynamicPropertyRegistry propriedades) {
+        GatewayDeTeste.propriedades().forEach((nome, valor) -> propriedades.add(nome, () -> valor));
     }
 
     @Test

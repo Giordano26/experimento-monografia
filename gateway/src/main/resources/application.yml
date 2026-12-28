@@ -1,10 +1,31 @@
+# Todo ${GATEWAY_...} vem do config.yml, pelo compose.yml (REQ-F01). Se faltar um, B nao sobe.
 spring:
   application:
     name: gateway
+  threads:
+    virtual:
+      enabled: false                             # REQ-B01
   datasource:
     url: jdbc:postgresql://127.0.0.1:15432/experimento
     username: experimento
     password: experimento
+    hikari:
+      maximum-pool-size: ${GATEWAY_POOL_BANCO}   # REQ-B03
+  sql:
+    init:
+      mode: always                               # cria a tabela de schema.sql, se faltar
 server:
   address: 127.0.0.1
   port: 18080
+  tomcat:                                        # REQ-B02: valores padrao, mas escritos
+    threads:
+      max: ${GATEWAY_THREADS_MAX}
+    max-connections: ${GATEWAY_MAX_CONNECTIONS}
+    accept-count: ${GATEWAY_ACCEPT_COUNT}
+gateway:
+  url-c: http://127.0.0.1:18081/cobrancas
+  porta-admin: 18082
+  pool-http: ${GATEWAY_POOL_HTTP}
+  timeout-conexao-ms: ${GATEWAY_TIMEOUT_CONEXAO_MS}
+  timeout-resposta-ms: ${GATEWAY_TIMEOUT_RESPOSTA_MS}
+  timeout-obter-conexao-ms: ${GATEWAY_TIMEOUT_OBTER_CONEXAO_MS}
