@@ -70,6 +70,24 @@ def test_req_b04_b_reaproveita_as_conexoes_com_c():
 def test_req_f01_b_nao_tem_valor_de_reserva():
     # Sem a variavel, o Spring nao resolve o nome e B nao sobe.
     texto = (configuracao.RAIZ / "gateway/src/main/resources/application.yml").read_text()
-    for nome, valor in CONFIG["gateway"].items():
-        if not isinstance(valor, dict):
-            assert f"${{GATEWAY_{nome.upper()}}}" in texto
+    nomes = [n for n in configuracao.variaveis_do_compose(CONFIG) if n.startswith("GATEWAY_")]
+    assert len(nomes) == 8 + 3 + 2 + 5 + 4 + 1  # simples, quatro tecnicas e os profiles
+    for nome in nomes:
+        assert nome == "GATEWAY_PROFILES" or f"${{{nome}}}" in texto
+
+
+def test_req_t01_req_b08_as_quatro_tecnicas_no_conteiner():
+    # Por ultimo no arquivo: recria B com outros profiles.
+    tecnicas = ["admissao", "bulkhead", "circuit-breaker", "retry"]
+    ligar_b(*tecnicas)
+    assert json.loads(admin("GET", "/config", porta=18082)) == {"profiles": tecnicas, **CONFIG["gateway"]}
+
+    agenda(media_ms=5, erro=1.0)
+    antes = len(exportar("chamadas"))
+    assert pagar("r0.tudo.S0-t1-000001") == (502, {"codigo": "FALHA_EXTERNA", "cobrado": False})
+    assert len(exportar("chamadas")) - antes == CONFIG["gateway"]["retry"]["tentativas"]
+
+    assert admin("POST", "/zerar", porta=18082) == "{}"
+    estado_b = json.loads(admin("GET", "/estado", porta=18082))
+    assert estado_b.pop("circuito") == "FECHADO" and estado_b.pop("linhasNoBanco") == 1
+    assert set(estado_b.values()) == {0}

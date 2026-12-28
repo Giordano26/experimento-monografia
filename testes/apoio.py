@@ -70,15 +70,16 @@ def ligar_c(cv: str) -> None:
     esperar_saude("C", 18083)
 
 
-def ligar_b() -> None:
-    """Sobe o banco, espera por ele e sobe B. C fica por conta de quem chama."""
+def ligar_b(*profiles: str) -> None:
+    """Sobe o banco, espera por ele e sobe B com estas tecnicas. C fica por conta de quem chama."""
     compose("up", "-d", "--no-build", "--force-recreate", "postgres", VERSAO_SPEC=ETIQUETA)
     fim = time.monotonic() + 30
     while subprocess.run(["docker", "exec", f"{PROJETO}-postgres-1", "pg_isready", "-h", "127.0.0.1", "-p", "15432"],
                          capture_output=True).returncode != 0:
         assert time.monotonic() < fim, "o PostgreSQL nao subiu"
         time.sleep(0.2)
-    compose("up", "-d", "--no-build", "--force-recreate", "gateway", VERSAO_SPEC=ETIQUETA)
+    compose("up", "-d", "--no-build", "--force-recreate", "gateway",
+            VERSAO_SPEC=ETIQUETA, GATEWAY_PROFILES=",".join(profiles))
     esperar_saude("B", 18082)
 
 
