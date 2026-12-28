@@ -355,6 +355,11 @@ def _partidas_dos_conteineres(projeto: str) -> dict[str, str]:
 
 def derrubar(config: dict[str, Any], projeto: str = PROJETO) -> None:
     """Remove os conteineres e libera as portas. Os dados do banco, em memoria, se perdem."""
+    # O k6 de um programa que morreu continua vivo, e o `down` nao remove conteiner criado por `run`.
+    k6 = _saida(["docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={projeto}",
+                 "--filter", f"label=com.docker.compose.service={GERADOR}"]).split()
+    if k6:
+        _saida(["docker", "rm", "-f", *k6])
     _compose(config, projeto, ["down"])
 
 

@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -259,3 +260,19 @@ def test_spec_8_6_o_colapso_em_sa1_e_valido(conteineres, tmp_path, capsys):
     with capsys.disabled():
         print()
         conferir_colapso(m, tmp_path)
+
+
+def test_req_e04_derrubar_remove_o_k6_de_um_programa_morto(tmp_path):
+    """Com SIGKILL no programa, o conteiner do k6 segue vivo e mandaria carga para o teste seguinte."""
+    chegadas.gravar_lista(chegadas.gerar_lista([(0, 60, 5)], 0, 1, 0), tmp_path / execucao.ARQUIVO_CHEGADAS)
+    k6 = execucao.iniciar_k6(CONFIG, tmp_path, time.monotonic_ns() + 60 * S, 10, "x", "http://127.0.0.1:9/",
+                             "http://127.0.0.1:9/", PROJETO)
+    fim = time.monotonic() + 30
+    while not coletor.ids_dos_conteineres(PROJETO, coletor.GERADOR):
+        assert time.monotonic() < fim, "o k6 nao subiu"
+        time.sleep(0.2)
+    k6.kill()
+    k6.wait()
+    assert coletor.ids_dos_conteineres(PROJETO, coletor.GERADOR)
+    execucao.derrubar(CONFIG | {"versao_spec": ETIQUETA}, PROJETO)
+    assert not coletor.ids_dos_conteineres(PROJETO, coletor.GERADOR)
