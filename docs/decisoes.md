@@ -135,3 +135,19 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **A tabela dos 4 grupos não está no código.** Ele aplica a fórmula da SPEC 8.4, e um teste compara o resultado com a tabela.
 - **O valor de referência (REQ-G03) fica só no teste.** Motivo: ele prova que o algoritmo está certo. Durante a campanha, quem protege o plano é o hash da configuração (REQ-F03).
 - **B é recriado no primeiro teste de cada bloco, mesmo que a combinação se repita** na passagem da rodada da noite para a rodada 5 ou para as complementares. É o que diz o algoritmo ("o primeiro teste de cada combinação").
+
+## 28/12/2026: fase 9
+
+- **`experimento/campanha.py` e `experimento/bateria.py`** não estão na lista de módulos da SPEC 13. O primeiro cuida do disco; o segundo decide o que rodar e quando parar. Motivo: a fase pede para separar isso de "executar um teste".
+- **Quando o disco é lido:** tudo, com os hashes, a cada chamada do comando; depois, só o teste que acabou de rodar. Motivo: conferir a campanha inteira antes de cada teste gastaria tempo da noite.
+- **Tentativa corrompida não conta,** nem como válida nem como inválida (REQ-E02). O programa avisa, deixa a pasta onde está e refaz o teste com o número seguinte. Arquivo a mais na pasta também é corrupção.
+- **Violação de invariante bloqueia todas as baterias da campanha,** a cada chamada, porque fica no manifesto. Não há comando para desbloquear. Motivo: corrigir B, C ou o gerador já exige nova campanha (REQ-X03). A tentativa não conta como válida nem como inválida.
+- **Erro de B, C, k6 ou disco para a bateria.** A SPEC só diz isso do erro de escrita. Motivo: não insistir a noite toda com a máquina em estado desconhecido.
+- **`derrubar` remove também o k6.** O contêiner dele sobrevive ao `SIGKILL` do programa, e `docker compose down` não remove contêiner criado por `run`. Sem isso, ele mandaria carga durante o teste refeito.
+- **Além do que o plano marca, B é recriado** na refação, no primeiro teste de cada chamada e quando o teste anterior não é da mesma combinação e rodada.
+- **`posicaoNaCombinacao` conta os testes desde que B foi recriado,** e não a posição no plano. `testeAnterior` é o último concluído na mesma chamada. Motivo: REQ-N09 procura o que um teste deixa para o seguinte.
+- **Refações em passadas:** todas uma vez, na ordem do plano; as que falharem de novo, em outra passada.
+- **Na bateria extra, pendentes e refações rodam juntos,** na ordem do plano (REQ-E09).
+- **"Ter sido chamada" (REQ-E09) é ter o evento `inicio` no `diario.jsonl`.** Conta mesmo que a bateria tenha parado logo.
+- **Previsão de um teste (REQ-E08):** a maior duração na campanha; se não houver, a da preparação; se não houver, a soma da tabela 8.1, com `previsao_s`. A última é necessária porque a preparação não roda os cenários L050 a L200.
+- **Interrompidos ganham um sufixo:** `<idTeste>-<tentativa>-<vez>`. Motivo: o mesmo teste pode cair mais de uma vez.

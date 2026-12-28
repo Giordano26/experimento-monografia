@@ -28,6 +28,8 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 - [ ] **Sem teste de significância,** e por quê. (REQ-N04)
 - [ ] **Cobertura não é probabilidade.** Conta situações testadas, não a frequência delas na prática. (SPEC 9.8)
 - [ ] **Como um teste é aceito ou refeito.** São 14 critérios fixados antes dos dados. Nenhum olha y nem r, e um teste em colapso é válido. (SPEC 8.6; `decisoes.md`, fase 7)
+- [ ] **Interrupção não é teste inválido.** Queda do programa, erro de B, C ou k6 e falta de disco param a bateria. O teste é refeito do zero, e a interrupção não gasta uma das 3 tentativas. Os arquivos parciais ficam guardados. Informar quantas houve. (SPEC 8.5, REQ-E04; `decisoes.md`, fase 9)
+- [ ] **Refações rodam no fim da noite,** com B recriado, e não no lugar original da ordem. Isso quebra um pouco o equilíbrio por quarto da noite. Informar quantas houve. (REQ-E07; `decisoes.md`, fase 9)
 - [ ] **O que W[c] mede.** É a média por pagamento da soma das chamadas a C. Ficam fora os pagamentos que só saíram de B durante a drenagem, porque C responde em 1 ms nesse período. (SPEC 9.2; `decisoes.md`, fase 7)
 - [ ] **"Não voltou em 120 s" não é número.** Não entra em média nem vira 120. (SPEC 9.2)
 
