@@ -89,3 +89,20 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **Em `b_requisicoes`, a consulta fica com `id_pagamento` vazio.** Todas leem a mesma linha, e A não envia o cabeçalho. Por isso, A e B só se comparam pela contagem de consultas.
 - **A janela da métrica entra em ns, pelo instante planejado,** e não por `fase`. Motivo: em SC1, a coorte (0-120 s) é só metade da fase (0-240 s).
 - **`analise/metricas.py` nasce aqui,** só com as consultas no prazo. A fase 7 traz as outras.
+
+## 28/12/2026: fase 6
+
+- **`executar` não julga nada.** No manifesto, `validade` fica nulo até a fase 7, e `hashConfiguracao` fica vazio até a fase 10 (REQ-F03).
+- **`estadoInicial` foi acrescentado ao manifesto.** Guarda o `GET /estado` de B e de C logo depois da zeragem. Motivo: VAL04 precisa dele, e a SPEC 7.4 não lhe dá lugar.
+- **Estado inicial diferente de zero não interrompe o teste.** Quem julga é VAL04, na fase 7. Já `GET /config` diferente do pedido interrompe, como manda o `TAREFAS.md`. A conferência é feita ao recriar B e de novo em todo teste.
+- **Interrupção (`TesteInterrompido`):** B, C ou k6 não respondeu, recusou ou caiu. Não é teste inválido.
+- **Aquecimento da JVM só com pagamentos.** A SPEC dá só "800 pagamentos/s". As consultas aquecem nos 30 s do próprio teste. B é zerado antes, porque o banco guarda os `idPagamento` do aquecimento anterior, que são os mesmos.
+- **"Parado" exige duas leituras seguidas de B e C sem nada em andamento.** Motivo: B pode chamar C de novo entre uma leitura e outra. Passados os 120 s de `drenagem_max`, o teste segue e exporta; VAL07 julga.
+- **Etapas em `duracaoS`,** pela tabela 8.1: `zeragem` vai até o começo do aquecimento e inclui os 5 s de partida do k6; `carga` vai do aquecimento até os 6 s de desistência.
+- **`cpu_pct_da_cota`:** uso desde a amostra anterior, dividido pelo número de CPUs do contêiner. A primeira amostra de cada contêiner fica vazia. `memoria_mb` é a do cgroup, que inclui o heap reservado e, no banco, o `tmpfs`.
+- **O coletor começa depois da zeragem e para no fim da drenagem.** O k6 só tem linhas enquanto existe.
+- **Durante o teste, o orquestrador e o que ele abre ficam na CPU 9,** a de `recursos.orquestrador` (SPEC 3.4).
+- **`experimento/coletor.py`** não está na lista de módulos da SPEC 13. Motivo: separa a leitura dos cgroups dos passos do teste.
+- **As chaves do `config.yml`, sem os valores, ficam em `configuracao.py`.** É com essa lista que se acha chave a mais ou a menos (REQ-F01). Os nomes dos cenários e das complementares também são conferidos.
+- **Sem `calibracao.json`, pedir o x medido é erro.** O x nominal só sai quando é pedido de propósito (REQ-F02).
+- **Os testes de ponta a ponta usam SC1 curto:** aquecimento de 10 s, 10 s de C lento e 10 s de volta. No teste da drenagem, C fica lento os 20 s da carga, para sobrar fila.
