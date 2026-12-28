@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from apoio import ETIQUETA, MS, PROJETO, compose
-from experimento import chegadas, configuracao, execucao
+from experimento import chegadas, coletor, configuracao, execucao
 from experimento.execucao import TesteInterrompido
 
 SPEC = (configuracao.RAIZ / "SPEC.md").read_text(encoding="utf-8")
@@ -24,12 +24,13 @@ TUDO = "adm+blk+cb+rt"
 
 
 def curta(carga_s: int, lento_s: int) -> dict:
-    """O config.yml com SC1 e aquecimentos curtos. So os tempos mudam. A etiqueta e a das imagens de teste."""
+    """O config.yml com SA1, SC1 e aquecimentos curtos. So os tempos mudam. A etiqueta e a das imagens de teste."""
     c = copy.deepcopy(CONFIG)
     c["versao_spec"] = ETIQUETA
     c["tempos_s"] |= {"aquecimento": 10, "preparo_partida": 15, "jvm_aquecimento": 10}
     c["cenarios"]["SC1"] |= {"fases": [[0, carga_s, 0.8]], "coorte": [0, lento_s], "recuperacao_de": lento_s}
     c["cenarios"]["SC1"]["c"]["ate"] = lento_s
+    c["cenarios"]["SA1"] = {"fases": [[0, carga_s, 1.5]], "coorte": [0, carga_s]}
     return c
 
 
@@ -61,6 +62,11 @@ def test_req_c06_agenda_em_instantes_absolutos():
 
 def test_cpus_do_config():
     assert execucao.cpus("0-3") == {0, 1, 2, 3} and execucao.cpus("8") == {8}
+
+
+def test_val12_mortes_por_memoria_do_cgroup():
+    eventos = "low 0\nhigh 0\nmax 12\noom 3\noom_kill {}\noom_group_kill 0\n"
+    assert [coletor.mortes_por_memoria(eventos.format(n)) for n in (0, 2)] == [0, 2]
 
 
 # --- de ponta a ponta ---
@@ -109,11 +115,13 @@ def test_spec_7_4_manifesto_tem_as_chaves_da_spec(dois_testes):
     for combinacao, (pasta, devolvido) in dois_testes.items():
         m = json.loads((pasta / "manifesto.json").read_text(encoding="utf-8"))
         assert m == devolvido
-        assert set(m) == set(molde) | {"estadoInicial"}
+        assert set(m) == set(molde) | {"estadoInicial", "conteineres", "invariantes"}
         for grupo in ("sementes", "imagens", "relogio", "duracaoS"):
             assert set(m[grupo]) == set(molde[grupo])
         assert m["idTeste"] == configuracao.id_teste("r1", combinacao, "SC1")
-        assert m["validade"] is None  # quem julga e a fase 7
+        assert m["validade"]["valido"], m["validade"]
+        assert set(m["validade"]["criterios"]) == {f"VAL{i:02d}" for i in range(1, 15)}
+        assert m["conteineres"] == {"reiniciaram": [], "semMemoria": []}
         assert m["configB"]["profiles"] == m["profiles"]
         assert m["agendaC"]["trechos"][0]["inicioNs"] == m["t0Ns"]
         assert all(re.fullmatch(r"sha256:[0-9a-f]{64}", i) for i in m["imagens"].values())
@@ -161,7 +169,7 @@ def test_req_g05_as_duas_combinacoes_receberam_as_mesmas_chegadas(dois_testes):
     assert max(abs(i - j) for i, j in zip(*listas)) < 5
 
 
-def test_req_a08_recursos_uma_vez_por_segundo(dois_testes, capsys):
+def test_req_a08_val11_relogios_alinhados_e_recursos_uma_vez_por_segundo(dois_testes, capsys):
     for combinacao, (pasta, m) in dois_testes.items():
         linhas = ler(pasta, "recursos")
         assert {l["processo"] for l in linhas} == {"gateway", "adquirente", "gerador", "postgres"}
@@ -179,6 +187,7 @@ def test_req_a08_recursos_uma_vez_por_segundo(dois_testes, capsys):
                 print(f"    {parte:10} {len(da_parte)} amostras; CPU maxima {max(cpu):.0f}% da cota; "
                       f"memoria maxima {memoria:.0f} MB")
                 assert 0 <= min(cpu) and max(cpu) <= 110 and memoria > 5
+        assert m["validade"]["criterios"]["VAL11"]["ok"]
         assert m["relogio"]["amplitudeMs"] <= 50 and abs(m["relogio"]["desalinhamentoMs"]) <= 50
 
 
@@ -225,4 +234,28 @@ def test_req_e01_drenagem_acelerada_nao_muda_a_contagem(conteineres, tmp_path, m
                   f"drenagem, que durou {m['duracaoS']['drenagem']} s")
         assert (na_drenagem > 0) == acelerada, "nao sobrou fila: o teste nao provou nada"
         assert set(cobrados[acelerada].values()) == {1}
+        with capsys.disabled():
+            conferir_colapso(m, pasta)
     assert cobrados[True] == cobrados[False]
+
+
+def conferir_colapso(m: dict, pasta: Path) -> None:
+    """O pool de B encheu, sobrou trabalho no fim da carga, e o teste vale assim mesmo (SPEC 8.6)."""
+    fim_da_carga = m["t0Ns"] + 20 * S
+    pendentes = sum(int(l["entrada_thread_ns"]) < fim_da_carga < int(l["saida_ns"]) for l in ler(pasta, "b_requisicoes"))
+    na_fila = max(int(l["filaTomcat"]) for l in ler(pasta, "b_amostras") if int(l["t_ns"]) >= fim_da_carga)
+    print(f"    {m['cenario']}: {pendentes} em B e {na_fila} na fila do Tomcat no fim da carga")
+    for nome, c in m["validade"]["criterios"].items():
+        print(f"      {nome} {'ok   ' if c['ok'] else 'FALHA'} {c['valor']}")
+    assert pendentes >= 190, "B nao saturou: o teste nao provou nada"
+    assert m["validade"]["valido"]
+    assert m["invariantes"] == {"duplicidade": 0, "falsoNaoCobrado": 0}
+
+
+def test_spec_8_6_o_colapso_em_sa1_e_valido(conteineres, tmp_path, capsys):
+    """SC1 em colapso e conferido no teste da drenagem, que ja deixa fila em C."""
+    teste = execucao.Teste(uso="r1", n="1", combinacao="base", cenario="SA1")
+    m = execucao.executar(teste, curta(20, 10), X, tmp_path, projeto=PROJETO)
+    with capsys.disabled():
+        print()
+        conferir_colapso(m, tmp_path)

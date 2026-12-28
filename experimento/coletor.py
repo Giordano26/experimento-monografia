@@ -23,6 +23,11 @@ def cpus(faixa: str) -> set[int]:
     return set(range(int(inicio), int(fim or inicio) + 1))
 
 
+def mortes_por_memoria(eventos: str) -> int:
+    """O contador oom_kill do memory.events, que comeca em zero com o conteiner."""
+    return int(dict(linha.split() for linha in eventos.splitlines())["oom_kill"])
+
+
 def ids_dos_conteineres(projeto: str, parte: str) -> list[str]:
     """Os conteineres em execucao desta parte. Nao ha mais de um, salvo defeito."""
     return subprocess.run(
@@ -37,6 +42,7 @@ class Coletor:
     def __init__(self, config: dict[str, Any], projeto: str) -> None:
         self.linhas: list[dict] = []
         self.deslocamentos: list[int] = []
+        self.sem_memoria: set[str] = set()  # partes em que o Linux matou um processo por falta de memoria (VAL12)
         self._projeto = projeto
         self._nucleos = {parte: len(cpus(config["recursos"][parte]["cpus"])) for parte in (*SEMPRE_NO_AR, GERADOR)}
         self._pastas: dict[str, Path] = {}
@@ -88,6 +94,8 @@ class Coletor:
                 lido_ns = time.monotonic_ns()
                 uso_us = int((pasta / "cpu.stat").read_text().split()[1])  # primeira linha: usage_usec N
                 memoria = int((pasta / "memory.current").read_text())
+                if mortes_por_memoria((pasta / "memory.events").read_text()) > 0:
+                    self.sem_memoria.add(parte)
             except OSError:  # o conteiner acabou
                 continue
             cpu = ""

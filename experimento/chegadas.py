@@ -90,6 +90,11 @@ def prefixo(id_teste: str, tentativa: int) -> str:
     return f"{id_teste}-t{tentativa}"
 
 
+def id_pagamento(prefixo_: str, seq: int) -> str:
+    """O mesmo que gerador.js monta."""
+    return f"{prefixo_}-{seq:06d}"
+
+
 def t0_ms(t0_ns: int, deslocamento_ns: int) -> str:
     """O instante 0 no relogio de parede, em ms, para o k6 (REQ-A08, passo 2)."""
     return f"{Decimal(t0_ns + deslocamento_ns) / 10**6:.3f}"
@@ -146,7 +151,7 @@ def converter_saida(linhas: Iterable[str], lista: Lista, trechos: list[Trecho], 
             "http": int(http)}
         r = resultado(int(http), int(erro), (recebido_ns - planejado_ns) / 10**6, desistencia_ms)
         if int(tipo) == PAGAMENTO:
-            pagamentos.append({"id_pagamento": f"{prefixo_}-{int(seq):06d}", **comuns,
+            pagamentos.append({"id_pagamento": id_pagamento(prefixo_, int(seq)), **comuns,
                                "codigo": codigo, "cobrado": cobrado, "resultado": r})
         else:
             consultas.append({"seq": int(seq), **comuns, "resultado": r})

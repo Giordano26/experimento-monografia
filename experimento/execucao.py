@@ -1,4 +1,4 @@
-"""Executa um teste, do comeco ao fim (SPEC 8.2). Nao julga validade nem decide o que rodar."""
+"""Executa um teste, do comeco ao fim (SPEC 8.2). Nao decide o que rodar nem o que fazer com um teste invalido."""
 
 import contextlib
 import csv
@@ -17,9 +17,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from experimento import chegadas, configuracao
+from analise import metricas, reconciliacao
+from experimento import chegadas, configuracao, criterios, validade
 from experimento.coletor import COLUNAS as COLUNAS_RECURSOS
-from experimento.coletor import GERADOR, Coletor, cpus, deslocamento_ns, ids_dos_conteineres
+from experimento.coletor import GERADOR, SEMPRE_NO_AR, Coletor, cpus, deslocamento_ns, ids_dos_conteineres
 
 PROJETO = "experimento"
 ARQUIVO_CHEGADAS = "chegadas.json"
@@ -59,8 +60,9 @@ class Teste:
         return configuracao.id_teste(self.uso, self.combinacao, self.cenario)
 
 
-def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projeto: str = PROJETO) -> dict[str, Any]:
-    """Roda o teste, grava os 8 arquivos e o manifesto em `pasta` e devolve o manifesto."""
+def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projeto: str = PROJETO,
+             janela_val03_s: float = criterios.VAL03_JANELA_S) -> dict[str, Any]:
+    """Roda o teste, grava os 8 arquivos, julga, grava o manifesto em `pasta` e o devolve."""
     profiles, config = configuracao.combinacao(config, teste.combinacao)
     esperada = configuracao.config_esperada_de_b(config, profiles)
     tempos = config["tempos_s"]
@@ -80,6 +82,7 @@ def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projet
         conferir_config(config_b, esperada)
         estado_inicial = {"b": _ler(ADMIN_B, "/estado"), "c": _ler(ADMIN_C, "/estado")}
         imagens = _imagens(config, projeto)
+        partidas = _partidas_dos_conteineres(projeto)
 
         # 3. Agenda de C e partida do k6
         trechos = chegadas.trechos_do_cenario(config, teste.cenario, x)
@@ -102,6 +105,7 @@ def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projet
             _esperar_parados(tempos["drenagem_max"])
             fim_drenagem_ns = time.monotonic_ns()
         coletor.conferir()
+        partidas_no_fim = _partidas_dos_conteineres(projeto)
 
         # 6. Exportacao
         relogio = chegadas.resumir_relogio(coletor.deslocamentos)
@@ -137,15 +141,20 @@ def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projet
         "reiniciouB": teste.reinicia, "posicaoNaCombinacao": teste.posicao_na_combinacao,
         "testeAnterior": teste.teste_anterior,
         "estadoInicial": estado_inicial,
+        "conteineres": {
+            "reiniciaram": [parte for parte in SEMPRE_NO_AR if partidas[parte] != partidas_no_fim[parte]],
+            "semMemoria": sorted(coletor.sem_memoria)},
         "relogio": relogio,
         "duracaoS": {
             "zeragem": round(inicio_da_carga_ns / S - inicio, 3),
             "reinicio": round(reinicio_s, 3),
             "carga": round((inicio_drenagem_ns - inicio_da_carga_ns) / S, 3),
-            "drenagem": round((fim_drenagem_ns - inicio_drenagem_ns) / S, 3),
-            "exportacao": round((time.monotonic_ns() - fim_drenagem_ns) / S, 3)},
-        "validade": None,  # SPEC 8.6: preenchido por quem julga
+            "drenagem": round((fim_drenagem_ns - inicio_drenagem_ns) / S, 3)},
     }
+    dados = metricas.ler_teste(pasta)  # do disco: julga o que ficou gravado
+    manifesto["validade"] = validade.julgar(dados, manifesto, config, janela_val03_s)
+    manifesto["invariantes"] = reconciliacao.invariantes(dados["a_pagamentos"], dados["c_chamadas"])
+    manifesto["duracaoS"]["exportacao"] = round((time.monotonic_ns() - fim_drenagem_ns) / S, 3)
     (pasta / "manifesto.json").write_text(json.dumps(manifesto, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     return manifesto
 
@@ -334,6 +343,17 @@ def _saida(comando: Sequence[str], ambiente: dict[str, str] | None = None) -> st
         raise TesteInterrompido(f"Falhou: {' '.join(comando)}\n{r.stderr.strip()}\n"
                                 "Se faltar imagem, rode ./exp construir.")
     return r.stdout
+
+
+def _partidas_dos_conteineres(projeto: str) -> dict[str, str]:
+    """Quem e e desde quando roda cada conteiner. Se mudar durante o teste, ele reiniciou (VAL12)."""
+    return {parte: _saida(["docker", "inspect", "-f", "{{.Id}} {{.State.StartedAt}}",
+                           *ids_dos_conteineres(projeto, parte)]) for parte in SEMPRE_NO_AR}
+
+
+def derrubar(config: dict[str, Any], projeto: str = PROJETO) -> None:
+    """Remove os conteineres e libera as portas. Os dados do banco, em memoria, se perdem."""
+    _compose(config, projeto, ["down"])
 
 
 def _imagens(config: dict[str, Any], projeto: str) -> dict[str, str]:
