@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Chama o orquestrador com o Python do .venv. Cria ou refaz o .venv se ele faltar,
+# se a criacao tiver sido interrompida ou se o requirements.lock tiver mudado.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+if ! cmp -s requirements.lock .venv/requirements.lock; then
+  echo "Preparando o ambiente Python (.venv)..."
+  python3 -m venv --clear .venv
+  .venv/bin/pip install -q --disable-pip-version-check -r requirements.lock
+  cp requirements.lock .venv/requirements.lock
+fi
+exec .venv/bin/python -m experimento "$@"

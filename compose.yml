@@ -1,0 +1,73 @@
+# Todo valor ${...} vem do config.yml: use ./exp, que os exporta (REQ-F01).
+# Imagens de fora sempre por digest (REQ-V03).
+name: experimento
+
+x-comum: &comum
+  network_mode: host          # REQ-I02: tudo so em 127.0.0.1
+  ulimits:
+    nofile: 100000            # REQ-I03 (vale para soft e hard)
+
+services:
+  postgres:
+    <<: *comum
+    image: postgres:18.7-bookworm@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0
+    cpuset: ${RECURSOS_POSTGRES_CPUS:?use ./exp}
+    mem_limit: ${RECURSOS_POSTGRES_MEMORIA:?use ./exp}
+    # REQ-I04: dados em memoria, porque o disco nao e objeto de estudo
+    tmpfs:
+      - /var/lib/postgresql:size=${RECURSOS_POSTGRES_TMPFS:?use ./exp}
+    environment:              # dados sinteticos; so escuta em 127.0.0.1
+      POSTGRES_DB: experimento
+      POSTGRES_USER: experimento
+      POSTGRES_PASSWORD: experimento
+    command:
+      - postgres
+      - -clisten_addresses=127.0.0.1
+      - -cport=15432
+      - -csynchronous_commit=off
+      - -cmax_wal_size=256MB
+
+  adquirente:
+    <<: *comum
+    image: experimento-adquirente:${VERSAO_SPEC:?use ./exp}
+    build: adquirente
+    cpuset: ${RECURSOS_ADQUIRENTE_CPUS:?use ./exp}
+    mem_limit: ${RECURSOS_ADQUIRENTE_MEMORIA:?use ./exp}
+    user: ${USUARIO:?use ./exp}
+    command:
+      - java
+      - -Xms${RECURSOS_ADQUIRENTE_HEAP:?use ./exp}
+      - -Xmx${RECURSOS_ADQUIRENTE_HEAP:?use ./exp}
+      - -XX:+UseG1GC
+      - -XX:+AlwaysPreTouch
+      # REQ-C01: sem estas tres, C atrasa ~44 ms por resposta ou fecha conexoes ociosas
+      - -Dsun.net.httpserver.nodelay=true
+      - -Dsun.net.httpserver.maxIdleConnections=40000
+      - -Dsun.net.httpserver.idleInterval=3600
+      - -jar
+      - /app/adquirente.jar
+
+  gateway:
+    <<: *comum
+    image: experimento-gateway:${VERSAO_SPEC:?use ./exp}
+    build: gateway
+    cpuset: ${RECURSOS_GATEWAY_CPUS:?use ./exp}
+    mem_limit: ${RECURSOS_GATEWAY_MEMORIA:?use ./exp}
+    user: ${USUARIO:?use ./exp}
+    command:
+      - java
+      - -Xms${RECURSOS_GATEWAY_HEAP:?use ./exp}
+      - -Xmx${RECURSOS_GATEWAY_HEAP:?use ./exp}
+      - -XX:+UseG1GC
+      - -XX:+AlwaysPreTouch
+      - -Dsun.net.httpserver.nodelay=true
+      - -jar
+      - /app/gateway.jar
+
+  gerador:
+    <<: *comum
+    image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+    profiles: [gerador]       # so sobe quando chamado; a fase 2 define o comando
+    cpuset: ${RECURSOS_GERADOR_CPUS:?use ./exp}
+    mem_limit: ${RECURSOS_GERADOR_MEMORIA:?use ./exp}
+    user: ${USUARIO:?use ./exp}
