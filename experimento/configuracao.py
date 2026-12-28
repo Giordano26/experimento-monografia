@@ -21,4 +21,7 @@ def variaveis_do_compose(config: dict[str, Any]) -> dict[str, str]:
             variaveis[f"RECURSOS_{parte}_{nome}".upper()] = str(valor)
     for nome, valor in config["adquirente"].items():
         variaveis[f"ADQUIRENTE_{nome}".upper()] = str(valor)
+    for nome, valor in config["gateway"].items():
+        if not isinstance(valor, dict):  # os grupos sao as tecnicas, que entram na fase 4
+            variaveis[f"GATEWAY_{nome}".upper()] = str(valor)
     return variaveis

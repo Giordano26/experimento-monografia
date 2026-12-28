@@ -58,6 +58,15 @@ services:
     cpuset: ${RECURSOS_GATEWAY_CPUS:?use ./exp}
     mem_limit: ${RECURSOS_GATEWAY_MEMORIA:?use ./exp}
     user: ${USUARIO:?use ./exp}
+    environment:
+      GATEWAY_THREADS_MAX: ${GATEWAY_THREADS_MAX:?use ./exp}
+      GATEWAY_MAX_CONNECTIONS: ${GATEWAY_MAX_CONNECTIONS:?use ./exp}
+      GATEWAY_ACCEPT_COUNT: ${GATEWAY_ACCEPT_COUNT:?use ./exp}
+      GATEWAY_POOL_HTTP: ${GATEWAY_POOL_HTTP:?use ./exp}
+      GATEWAY_POOL_BANCO: ${GATEWAY_POOL_BANCO:?use ./exp}
+      GATEWAY_TIMEOUT_CONEXAO_MS: ${GATEWAY_TIMEOUT_CONEXAO_MS:?use ./exp}
+      GATEWAY_TIMEOUT_RESPOSTA_MS: ${GATEWAY_TIMEOUT_RESPOSTA_MS:?use ./exp}
+      GATEWAY_TIMEOUT_OBTER_CONEXAO_MS: ${GATEWAY_TIMEOUT_OBTER_CONEXAO_MS:?use ./exp}
     command:
       - java
       - -Xms${RECURSOS_GATEWAY_HEAP:?use ./exp}

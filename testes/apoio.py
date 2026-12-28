@@ -29,9 +29,10 @@ def compose(*argumentos: str, **variaveis: str) -> str:
     return r.stdout
 
 
-def admin(metodo: str, caminho: str, corpo: object = None) -> str:
+def admin(metodo: str, caminho: str, corpo: object = None, porta: int = 18083) -> str:
+    """Rota de administracao de C (18083) ou de B (18082)."""
     dados = json.dumps(corpo).encode() if corpo is not None else b""
-    pedido = urllib.request.Request(f"http://127.0.0.1:18083{caminho}", method=metodo,
+    pedido = urllib.request.Request(f"http://127.0.0.1:{porta}{caminho}", method=metodo,
                                     data=dados if metodo == "POST" else None)
     with urllib.request.urlopen(pedido, timeout=30) as resposta:
         return resposta.read().decode()
@@ -66,16 +67,31 @@ def parado() -> bool:
 def ligar_c(cv: str) -> None:
     compose("up", "-d", "--no-build", "--force-recreate", "adquirente",
             VERSAO_SPEC=ETIQUETA, ADQUIRENTE_CV=cv)
+    esperar_saude("C", 18083)
 
+
+def ligar_b() -> None:
+    """Sobe o banco, espera por ele e sobe B. C fica por conta de quem chama."""
+    compose("up", "-d", "--no-build", "--force-recreate", "postgres", VERSAO_SPEC=ETIQUETA)
+    fim = time.monotonic() + 30
+    while subprocess.run(["docker", "exec", f"{PROJETO}-postgres-1", "pg_isready", "-h", "127.0.0.1", "-p", "15432"],
+                         capture_output=True).returncode != 0:
+        assert time.monotonic() < fim, "o PostgreSQL nao subiu"
+        time.sleep(0.2)
+    compose("up", "-d", "--no-build", "--force-recreate", "gateway", VERSAO_SPEC=ETIQUETA)
+    esperar_saude("B", 18082)
+
+
+def esperar_saude(quem: str, porta: int) -> None:
     def no_ar() -> bool:
         try:
-            return json.loads(admin("GET", "/saude")) == {"pronto": True}
+            return json.loads(admin("GET", "/saude", porta=porta)) == {"pronto": True}
         except OSError:
             return False
 
     fim = time.monotonic() + 30
     while not no_ar():
-        assert time.monotonic() < fim, "C nao subiu"
+        assert time.monotonic() < fim, f"{quem} nao subiu"
         time.sleep(0.2)
 
 
