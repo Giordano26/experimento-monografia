@@ -27,9 +27,17 @@ class Planejado:
     reinicia: bool
 
     @property
+    def n(self) -> str:
+        """O n das sementes (REQ-G05)."""
+        return str(self.bateria if self.rodada == COMPLEMENTAR else self.rodada)
+
+    @property
+    def uso(self) -> str:
+        return ("k" if self.rodada == COMPLEMENTAR else "r") + self.n
+
+    @property
     def id(self) -> str:
-        uso = f"k{self.bateria}" if self.rodada == COMPLEMENTAR else f"r{self.rodada}"
-        return configuracao.id_teste(uso, self.combinacao, self.cenario)
+        return configuracao.id_teste(self.uso, self.combinacao, self.cenario)
 
 
 def gerar(config: dict[str, Any]) -> list[Planejado]:
