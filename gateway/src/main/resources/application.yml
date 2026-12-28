@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: gateway
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:15432/experimento
+    username: experimento
+    password: experimento
+server:
+  address: 127.0.0.1
+  port: 18080
