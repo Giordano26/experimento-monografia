@@ -227,6 +227,63 @@ def test_req_e03_erro_para_a_bateria_e_conta_como_interrompido(tmp_path, erro):
     assert executor.testes[0].tentativa == 1
 
 
+def _cair(executor: Executor, vezes: int, ordem: int, erro: Exception):
+    """Executor que cai nas primeiras `vezes` em que o teste `ordem` roda."""
+    quedas = []
+
+    def executar(teste, pasta):
+        if teste.ordem == ordem and len(quedas) < vezes:
+            quedas.append(teste)
+            (pasta / "a_pagamentos.csv.gz").write_text("pela metade")
+            raise erro
+        executor(teste, pasta)
+    return executar, quedas
+
+
+def test_req_e04_queda_e_refeita_sozinha_no_mesmo_lugar_da_ordem(tmp_path, capsys):
+    executor, derrubadas = Executor(), []
+    executar, quedas = _cair(executor, 2, ordem=3, erro=TesteInterrompido("O k6 saiu com o codigo 137."))
+    resultado = rodar(tmp_path, 1, executar, POUCOS, derrubar=lambda: derrubadas.append(1))
+    assert resultado.fim is Fim.TERMINOU
+    assert ids(executor) == [t.id for t in POUCOS]
+    assert len(quedas) == 2 and len(derrubadas) == 3  # o comeco e uma por queda
+    refeito = executor.testes[2]
+    assert (refeito.tentativa, refeito.reinicia, refeito.posicao_na_combinacao) == (1, True, 1)
+    assert not POUCOS[2].reinicia
+    assert len(list((tmp_path / "interrompidos").iterdir())) == 2
+    anotadas = [e for e in Campanha(tmp_path, 2).diario() if e["evento"] == "queda"]
+    assert [(e["teste"], e["erro"]) for e in anotadas] == [(POUCOS[2].id, "O k6 saiu com o codigo 137.")] * 2
+    assert "O k6 saiu com o codigo 137." in capsys.readouterr().out
+
+
+def test_req_e04_tres_quedas_seguidas_do_mesmo_teste_param(tmp_path):
+    executor = Executor()
+    executar, quedas = _cair(executor, 99, ordem=3, erro=TesteInterrompido("C nao respondeu"))
+    resultado = rodar(tmp_path, 1, executar, POUCOS)
+    assert resultado.fim is Fim.INTERROMPIDA and len(quedas) == 3
+    assert ids(executor) == [t.id for t in POUCOS[:2]]
+    assert "C nao respondeu" in resultado.mensagem and "3 vezes seguidas" in resultado.mensagem
+    assert situacoes(tmp_path, POUCOS)[2] is Situacao.PENDENTE
+
+
+def test_req_e03_erro_de_disco_nao_e_repetido(tmp_path):
+    executar, quedas = _cair(Executor(), 99, ordem=3, erro=OSError(errno.ENOSPC, "No space left on device"))
+    assert rodar(tmp_path, 1, executar, POUCOS).fim is Fim.INTERROMPIDA
+    assert len(quedas) == 1
+
+
+def test_req_e08_o_limite_vale_tambem_para_a_repeticao(tmp_path):
+    relogio = {"s": 0.0}
+
+    def cair_devagar(teste, pasta):
+        relogio["s"] += 1000
+        raise TesteInterrompido("caiu")
+
+    limite = CONFIG["limites"]["reserva_final_s"] + 1100
+    resultado = rodar(tmp_path, 1, cair_devagar, POUCOS, limite, lambda: relogio["s"])
+    assert resultado.fim is Fim.LIMITE and relogio["s"] == 1000
+
+
 def test_req_e03_erro_ao_gravar_o_concluido(tmp_path, monkeypatch):
     fsync = os.fsync
 

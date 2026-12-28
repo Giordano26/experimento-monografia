@@ -7,6 +7,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from experimento import criterios
 from experimento.campanha import Campanha, Situacao, Tentativa
 from experimento.execucao import Teste, TesteInterrompido
 from experimento.plano import BATERIAS, Planejado
@@ -87,11 +88,15 @@ def _rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], conf
     if not fila():
         return Resultado(Fim.JA_TERMINADA, f"A bateria {qual} ja terminou. {_contagem(campanha, testes, lidas)} "
                                            "Nada foi feito.")
+    def limpar() -> None:
+        """Guarda o que ficou pela metade e remove os conteineres (REQ-E04)."""
+        for nome in campanha.recolher_interrompidos():
+            print(f"{nome} foi interrompido. Os arquivos estao em interrompidos/, e o teste sera refeito.", flush=True)
+            campanha.registrar("interrompido", pasta=nome)
+        derrubar()
+
     campanha.registrar("inicio", bateria=qual)
-    for nome in campanha.recolher_interrompidos():
-        print(f"{nome} foi interrompido. Os arquivos estao em interrompidos/, e o teste sera refeito.", flush=True)
-        campanha.registrar("interrompido", pasta=nome)
-    derrubar()
+    limpar()
 
     anterior: Planejado | None = None
     posicao = 0
@@ -100,21 +105,33 @@ def _rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], conf
         for t in passada:
             refacao = campanha.situacao(lidas[t.id]) is Situacao.REFAZER
             mesmo_b = anterior is not None and (anterior.rodada, anterior.combinacao) == (t.rodada, t.combinacao)
-            reinicia = t.reinicia or refacao or not mesmo_b
-            validos = [a.manifesto for tentativas in lidas.values() for a in tentativas if a.valida]
-            previsto = previsto_s(validos, preparacao, config, t.cenario, reinicia)
-            if decorrido_s() + previsto + limites["reserva_final_s"] > limite_s:
-                return Resultado(Fim.LIMITE, (
-                    f"A bateria {qual} parou no limite de tempo: {t.id} levaria cerca de {previsto / 60:.0f} min. "
-                    f"{_contagem(campanha, testes, lidas)}\nPara continuar, rode ./exp bateria {qual} de novo, ou "
-                    "deixe o resto para ./exp bateria extra."))
+            quedas = 0
+            while True:  # repete so se o teste cair
+                reinicia = t.reinicia or refacao or not mesmo_b or quedas > 0
+                validos = [a.manifesto for tentativas in lidas.values() for a in tentativas if a.valida]
+                previsto = previsto_s(validos, preparacao, config, t.cenario, reinicia)
+                if decorrido_s() + previsto + limites["reserva_final_s"] > limite_s:
+                    return Resultado(Fim.LIMITE, (
+                        f"A bateria {qual} parou no limite de tempo: {t.id} levaria cerca de {previsto / 60:.0f} min. "
+                        f"{_contagem(campanha, testes, lidas)}\nPara continuar, rode ./exp bateria {qual} de novo, ou "
+                        "deixe o resto para ./exp bateria extra."))
 
-            posicao = 1 if reinicia else posicao + 1
-            numero, pasta = campanha.abrir(t.id)
-            print(f"[{t.ordem}] {t.id}, tentativa {numero}...", flush=True)
-            executar(Teste(uso=t.uso, n=t.n, combinacao=t.combinacao, cenario=t.cenario, tentativa=numero,
-                           reinicia=reinicia, bateria=t.bateria, rodada=t.rodada, ordem=t.ordem,
-                           posicao_na_combinacao=posicao, teste_anterior=anterior.id if anterior else None), pasta)
+                posicao = 1 if reinicia else posicao + 1
+                numero, pasta = campanha.abrir(t.id)
+                print(f"[{t.ordem}] {t.id}, tentativa {numero}...", flush=True)
+                teste = Teste(uso=t.uso, n=t.n, combinacao=t.combinacao, cenario=t.cenario, tentativa=numero,
+                              reinicia=reinicia, bateria=t.bateria, rodada=t.rodada, ordem=t.ordem,
+                              posicao_na_combinacao=posicao, teste_anterior=anterior.id if anterior else None)
+                try:
+                    executar(teste, pasta)
+                    break
+                except TesteInterrompido as erro:
+                    quedas += 1
+                    campanha.registrar("queda", teste=t.id, vez=quedas, erro=str(erro))
+                    if quedas == criterios.QUEDAS_SEGUIDAS_PARA:  # os conteineres ficam, para se lerem os logs
+                        raise TesteInterrompido(f"{t.id} caiu {quedas} vezes seguidas. A ultima: {erro}") from erro
+                    print(f"    CAIU: {erro}\n    Recomeco do zero e faco o mesmo teste de novo.", flush=True)
+                    limpar()
             feita = campanha.concluir(t.id, numero)
             if feita.defeito:
                 raise OSError(f"{t.id} mudou no disco logo depois de gravado: {feita.defeito}")

@@ -23,6 +23,9 @@ VAL13_CPU_MAX_PCT = 85  # em B, o mesmo valor so gera alerta
 VAL14_DIFERENCA_MAX = 0.05
 VAL14_DIFERENCA_MAX_THREADS = 2
 
+# SPEC 8.5: execucao da bateria. Decisao do autor, porque a SPEC nao fixa (docs/decisoes.md, fase 9)
+QUEDAS_SEGUIDAS_PARA = 3
+
 # SPEC 9.2: metricas
 POOL_CHEIO_THREADS = 190
 RECUPERACAO_GRUPO_S = 5
