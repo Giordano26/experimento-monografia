@@ -81,3 +81,11 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **Estados do circuito em `GET /estado`:** `FECHADO`, `ABERTO` e `SEMIABERTO`. A SPEC só dá o primeiro.
 - **`tentativas` conta só o que chegou ao cliente HTTP.** Recusa do bulkhead ou do circuito não soma.
 - **Alguns testes trocam um tempo** (espera da admissão, *timeout* de resposta ou mínimo de chamadas do circuito), para dar tempo de montar a situação. O `config.yml` não muda.
+
+## 28/12/2026: fase 5
+
+- **Corpo da consulta:** `{"situacao":"<estado>"}`, no formato que o pagamento já usa. O 404 vai sem corpo. A SPEC só diz "200 com o estado, ou 404".
+- **A consulta usa o mesmo *pool* de 30 conexões do banco e as mesmas 200 threads dos pagamentos.** Nada foi separado para ela. Motivo: um recurso só dela seria outra forma de isolamento, misturada com a do bulkhead.
+- **Em `b_requisicoes`, a consulta fica com `id_pagamento` vazio.** Todas leem a mesma linha, e A não envia o cabeçalho. Por isso, A e B só se comparam pela contagem de consultas.
+- **A janela da métrica entra em ns, pelo instante planejado,** e não por `fase`. Motivo: em SC1, a coorte (0-120 s) é só metade da fase (0-240 s).
+- **`analise/metricas.py` nasce aqui,** só com as consultas no prazo. A fase 7 traz as outras.
