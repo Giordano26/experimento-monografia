@@ -220,7 +220,8 @@ def iniciar_k6(config: dict[str, Any], pasta: Path, t0_ns: int, vus: int, prefix
                "-v", f"{pasta.resolve()}:/dados"]
     for nome, valor in variaveis.items():
         comando += ["-e", f"{nome}={valor}"]
-    return subprocess.Popen([*comando, GERADOR], cwd=configuracao.RAIZ,
+    # O resumo do k6 sai em stdout e mostraria falhas e latencia na tela (SPEC 11.4).
+    return subprocess.Popen([*comando, GERADOR], cwd=configuracao.RAIZ, stdout=subprocess.DEVNULL,
                             env=os.environ | configuracao.variaveis_do_compose(config))
 
 
@@ -235,7 +236,8 @@ def _esperar_fim_da_carga(k6: _K6, fim_ns: int) -> list[str]:
     except subprocess.TimeoutExpired:
         raise TesteInterrompido(f"O k6 nao terminou {LIMITE_TECNICO_S} s depois do fim da carga.") from None
     if codigo != 0:
-        raise TesteInterrompido(f"O k6 saiu com o codigo {codigo}. A mensagem dele esta acima.")
+        raise TesteInterrompido(f"O k6 saiu com o codigo {codigo}. Ele nao diz o motivo, porque REQ-A07 desliga "
+                               "o log. Para ver, rode o k6 a mao com --log-output=stderr.")
     return k6.saida.read_text(encoding="utf-8").splitlines()
 
 

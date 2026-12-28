@@ -12,8 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from apoio import (MS, ExecucaoK6, admin, esperar, exportar, ligar_c, parado, percentil, rodar_k6)
-from experimento import chegadas, configuracao
+from apoio import (MS, PROJETO, ExecucaoK6, admin, esperar, exportar, ligar_c, parado, percentil, rodar_k6)
+from experimento import chegadas, configuracao, execucao
 
 CONFIG = configuracao.carregar()
 DESISTENCIA_MS = CONFIG["gerador"]["desistencia_ms"]
@@ -232,3 +232,18 @@ def test_req_a09_validacao_do_gerador(imagem_c, tmp_path, capsys):
     assert len(k6.linhas) == len(lista) and set(em_c) == {p["id_pagamento"] for p in pagamentos}
     assert percentil(atraso, 99) <= 50
     assert abs(diferenca("planejado_ns")) <= 5
+
+
+# --- o que aparece na tela ---
+
+def test_spec_11_4_o_k6_nao_mostra_resultado_na_tela(tmp_path, capfd):
+    lista = chegadas.gerar_lista([(0, 1, 20)], 0, 1, 2)
+    fechada = "http://127.0.0.1:1/x"
+    rodar_k6(tmp_path, lista, 5, "gerador-t1", fechada, fechada, preparo_s=5)
+    assert capfd.readouterr().out == ""
+
+
+def test_req_a07_k6_que_nao_consegue_comecar_sai_com_erro(tmp_path):
+    fechada = "http://127.0.0.1:1/x"
+    k6 = execucao.iniciar_k6(CONFIG, tmp_path, 0, 1, "gerador-t1", fechada, fechada, PROJETO)  # sem chegadas.json
+    assert k6.wait(60) != 0
