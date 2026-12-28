@@ -66,3 +66,4 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **Espera pelo *pool* do banco:** fica no padrão do HikariCP (30 s). Não há chave para isso no `config.yml`. VAL08 acusa se a espera aparecer.
 - **A tabela é criada por `schema.sql` quando B sobe.** A linha `consulta-fixa` entra com a zeragem (REQ-B08, fase 4).
 - **Os testes de B chamam o C de verdade,** na mesma JVM, com 300 vagas e tempo fixo.
+- **REQ-T05 fica com a conta da SPEC (4,3 s).** Ela não inclui a espera de até 250 ms por conexão do *pool* HTTP em cada tentativa. Com essa espera, o pior caso teórico seria 5,05 s, acima dos 5 s de A. Os parâmetros não mudam. Motivo: são 400 conexões para 200 threads, então ninguém deve esperar, e VAL08 reprova o teste em que isso ocorrer. Declarar no texto.
