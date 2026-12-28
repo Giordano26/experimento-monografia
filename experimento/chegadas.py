@@ -101,6 +101,21 @@ def resumir_relogio(deslocamentos_ns: list[int]) -> dict[str, float]:
             "amplitudeMs": (max(deslocamentos_ns) - min(deslocamentos_ns)) / 10**6}
 
 
+def desalinhamento_ms(pagamentos: list[dict], requisicoes: list[dict]) -> float | None:
+    """Diferenca entre os relogios de A e de B, pelas ida e volta mais rapidas do aquecimento (REQ-A08, passo 4).
+
+    Recebe linhas de a_pagamentos e de b_requisicoes. None se nenhum pagamento do aquecimento teve resposta.
+    """
+    em_b = {r["id_pagamento"]: r for r in requisicoes if r["tipo"] == "PAGAMENTO"}
+    pares = [(p, em_b[p["id_pagamento"]]) for p in pagamentos
+             if p["fase"] == "aquecimento" and p["http"] > 0 and p["id_pagamento"] in em_b]
+    if not pares:
+        return None
+    ida = min(int(b["entrada_thread_ns"]) - a["enviado_ns"] for a, b in pares)
+    volta = min(a["recebido_ns"] - int(b["saida_ns"]) for a, b in pares)
+    return (ida - volta) / 2 / 10**6
+
+
 def resultado(http: int, error_code: int, espera_ms: float, desistencia_ms: float) -> str:
     """espera_ms = recebido - planejado (REQ-A06)."""
     if http > 0:

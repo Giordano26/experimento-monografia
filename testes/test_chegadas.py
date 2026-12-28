@@ -201,3 +201,25 @@ def test_req_a08_salto_do_relogio_fica_a_vista():
               f"1,0,{1_800_000_080_000}.000,{1_800_000_080_120},{1_800_000_080_220},200,0,,"]
     pagamentos, _ = converter(linhas, [[10_000.0, 0], [80_000.0, 0]], [(0, 100, 1)], relogio["deslocamentoNs"])
     assert [p["enviado_ns"] for p in pagamentos] == [10_000 * MS, 80_120 * MS]
+
+
+# --- desalinhamento entre A e B (REQ-A08, passo 4) ---
+
+def test_req_a08_desalinhamento_usa_so_o_aquecimento_com_resposta():
+    def a(n: int, enviado_ms: float, recebido_ms: float, fase: str = "aquecimento", http: int = 200) -> dict:
+        return {"id_pagamento": f"p{n}", "fase": fase, "http": http,
+                "enviado_ns": int(enviado_ms * MS), "recebido_ns": int(recebido_ms * MS)}
+
+    def b(n: int, entrada_ms: float, saida_ms: float) -> dict:
+        return {"id_pagamento": f"p{n}", "tipo": "PAGAMENTO",
+                "entrada_thread_ns": str(int(entrada_ms * MS)), "saida_ns": str(int(saida_ms * MS))}
+
+    # O relogio de A esta 10 ms atras do de B; ida e volta levam 1 ms cada.
+    pagamentos = [a(1, 0, 102), a(2, 50, 160), a(3, 100, 100, fase="fase1"), a(4, 200, 200, http=0)]
+    requisicoes = [b(1, 11, 111), b(2, 65, 165), b(3, 100, 100), b(4, 200, 200),
+                   {"id_pagamento": "", "tipo": "CONSULTA", "entrada_thread_ns": "0", "saida_ns": "0"}]
+    assert chegadas.desalinhamento_ms(pagamentos, requisicoes) == 10
+
+
+def test_req_a08_desalinhamento_sem_resposta_no_aquecimento_e_vazio():
+    assert chegadas.desalinhamento_ms([], []) is None

@@ -1,0 +1,228 @@
+"""Um teste do experimento, do comeco ao fim (SPEC 8.2 e 7.4). C, B, banco e k6 em conteineres."""
+
+import copy
+import csv
+import gzip
+import json
+import os
+import re
+import subprocess
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+from apoio import ETIQUETA, MS, PROJETO, compose
+from experimento import chegadas, configuracao, execucao
+from experimento.execucao import TesteInterrompido
+
+SPEC = (configuracao.RAIZ / "SPEC.md").read_text(encoding="utf-8")
+CONFIG = configuracao.carregar()
+X = CONFIG["capacidade"]["x_nominal"]
+S = 1_000_000_000
+TUDO = "adm+blk+cb+rt"
+
+
+def curta(carga_s: int, lento_s: int) -> dict:
+    """O config.yml com SC1 e aquecimentos curtos. So os tempos mudam. A etiqueta e a das imagens de teste."""
+    c = copy.deepcopy(CONFIG)
+    c["versao_spec"] = ETIQUETA
+    c["tempos_s"] |= {"aquecimento": 10, "preparo_partida": 15, "jvm_aquecimento": 10}
+    c["cenarios"]["SC1"] |= {"fases": [[0, carga_s, 0.8]], "coorte": [0, lento_s], "recuperacao_de": lento_s}
+    c["cenarios"]["SC1"]["c"]["ate"] = lento_s
+    return c
+
+
+def ler(pasta: Path, nome: str) -> list[dict[str, str]]:
+    with gzip.open(pasta / f"{nome}.csv.gz", "rt", encoding="utf-8", newline="") as arquivo:
+        return list(csv.DictReader(arquivo))
+
+
+# --- sem conteiner ---
+
+def test_req_f01_config_de_b_diferente_do_pedido_interrompe():
+    esperada = configuracao.config_esperada_de_b(CONFIG, ["bulkhead"])
+    execucao.conferir_config(esperada, esperada)
+    efetiva = esperada | {"pool_http": 25, "bulkhead": {"limite": 60, "espera_ms": 0}}
+    with pytest.raises(TesteInterrompido) as erro:
+        execucao.conferir_config(efetiva, esperada)
+    assert "pool_http: pedido 400, em uso 25" in str(erro.value)
+    assert "bulkhead" in str(erro.value) and "threads_max" not in str(erro.value)
+
+
+def test_req_c06_agenda_em_instantes_absolutos():
+    agenda = execucao.agenda_de_c(CONFIG, "SC2", "1", t0_ns=1000 * S)
+    assert agenda == {
+        "sementeTempo": chegadas.semente(CONFIG["semente"], "tempoC", "1", "SC2"),
+        "sementeFalha": chegadas.semente(CONFIG["semente"], "falhaC", "1", "SC2"),
+        "trechos": [{"inicioNs": 1000 * S, "fimNs": 1120 * S, "mediaMs": 105, "redeMs": 600, "erro": 0.0}]}
+    assert execucao.agenda_de_c(CONFIG, "SA1", "1", t0_ns=0)["trechos"] == []
+
+
+def test_cpus_do_config():
+    assert execucao.cpus("0-3") == {0, 1, 2, 3} and execucao.cpus("8") == {8}
+
+
+# --- de ponta a ponta ---
+
+@pytest.fixture(scope="module")
+def conteineres(imagem_b: None):
+    yield
+    compose("rm", "-sf", "gateway", "postgres", VERSAO_SPEC=ETIQUETA)
+
+
+@pytest.fixture(scope="module")
+def dois_testes(conteineres, tmp_path_factory) -> dict[str, tuple[Path, dict]]:
+    """SC1 curto: 10 s de aquecimento, 10 s com C lento e 10 s de volta, na `base` e no conjunto."""
+    feitos = {}
+    for combinacao in ("base", TUDO):
+        pasta = tmp_path_factory.mktemp("teste")
+        teste = execucao.Teste(uso="r1", n="1", combinacao=combinacao, cenario="SC1", rodada=1, bateria=1, ordem=1)
+        feitos[combinacao] = pasta, execucao.executar(teste, curta(20, 10), X, pasta, projeto=PROJETO)
+    return feitos
+
+
+def test_spec_7_4_grava_os_oito_arquivos_e_o_manifesto_do_autor(dois_testes, capsys):
+    tabela = re.findall(r"^\| `(\w+)` \| (.*) \|$", SPEC[SPEC.index("### 7.4"):SPEC.index("`manifesto.json`:")], re.M)
+    assert len(tabela) == 8
+    for combinacao, (pasta, _) in dois_testes.items():
+        assert {a.name for a in pasta.iterdir()} == {f"{nome}.csv.gz" for nome, _ in tabela} | {"manifesto.json"}
+        assert {(a.stat().st_uid, a.stat().st_gid) for a in pasta.iterdir()} == {(os.getuid(), os.getgid())}
+        with capsys.disabled():
+            print(f"\n  {combinacao}:")
+            for a in sorted(pasta.iterdir()):
+                print(f"    {a.name:24} {a.stat().st_size:>8} bytes  dono {a.owner()}")
+        for nome, descricao in tabela:
+            colunas = list(ler(pasta, nome)[0])
+            if nome == "b_amostras":
+                estado = json.loads(re.search(r"^\| `GET /estado` \| `(\{\"emAndamento.*\})` \|", SPEC, re.M).group(1))
+                assert colunas == ["t_ns", *estado]
+            elif nome == "b_banco":
+                assert colunas == ["id_pagamento", "valor_centavos", "estado", "codigo", "tentativas",
+                                   "recebido_ns", "finalizado_ns"]
+            else:
+                assert colunas == re.match(r"`([\w,]+)`", descricao).group(1).split(",")
+
+
+def test_spec_7_4_manifesto_tem_as_chaves_da_spec(dois_testes):
+    molde = json.loads(re.search(r"`manifesto\.json`:\n```json\n(.*?)```", SPEC, re.S).group(1))
+    for combinacao, (pasta, devolvido) in dois_testes.items():
+        m = json.loads((pasta / "manifesto.json").read_text(encoding="utf-8"))
+        assert m == devolvido
+        assert set(m) == set(molde) | {"estadoInicial"}
+        for grupo in ("sementes", "imagens", "relogio", "duracaoS"):
+            assert set(m[grupo]) == set(molde[grupo])
+        assert m["idTeste"] == configuracao.id_teste("r1", combinacao, "SC1")
+        assert m["validade"] is None  # quem julga e a fase 7
+        assert m["configB"]["profiles"] == m["profiles"]
+        assert m["agendaC"]["trechos"][0]["inicioNs"] == m["t0Ns"]
+        assert all(re.fullmatch(r"sha256:[0-9a-f]{64}", i) for i in m["imagens"].values())
+        assert re.fullmatch(r"[0-9a-f]{40}", m["commit"])
+
+
+def test_req_e01_os_passos_do_teste_aconteceram(dois_testes, capsys):
+    for combinacao, (pasta, m) in dois_testes.items():
+        a, consultas = ler(pasta, "a_pagamentos"), ler(pasta, "a_consultas")
+        b, banco, c = ler(pasta, "b_requisicoes"), ler(pasta, "b_banco"), ler(pasta, "c_chamadas")
+        with capsys.disabled():
+            print(f"\n  {combinacao}: {len(a)} pagamentos {dict(Counter(p['http'] for p in a))}; "
+                  f"{len(c)} chamadas a C, {sum(l['drenagem'] == '1' for l in c)} na drenagem\n"
+                  f"    duracaoS {m['duracaoS']}\n    relogio {m['relogio']}")
+
+        # Zerado antes da carga, e sem residuo do aquecimento da JVM
+        inicial = m["estadoInicial"]
+        assert inicial["b"].pop("circuito") == "FECHADO" and inicial["b"].pop("linhasNoBanco") == 1
+        assert set(inicial["b"].values()) == {0} and set(inicial["c"].values()) == {0, False}
+        ids = {p["id_pagamento"] for p in a}
+        assert all(i.startswith(f"{m['idTeste']}-t1-") for i in ids)
+        assert {l["id_pagamento"] for l in b if l["tipo"] == "PAGAMENTO"} <= ids
+        assert {l["id_pagamento"] for l in c} <= {l["id_pagamento"] for l in banco}
+        assert {l["id_pagamento"] for l in banco} <= ids | {"consulta-fixa"}
+
+        # A drenagem acabou, e nada ficou pela metade
+        assert "RECEBIDO" not in {l["estado"] for l in banco}
+
+        # O aquecimento foi saudavel, e C ficou lento so no trecho pedido
+        aquecimento = [p for p in a if p["fase"] == "aquecimento"]
+        assert sum(p["http"] == "200" for p in aquecimento) >= 0.98 * len(aquecimento)
+        for inicio, fim, media in ((-10, 0, 105), (0, 10, 500), (10, 20, 105)):
+            tempos = [int(l["fim_ns"]) - int(l["inicio_ns"]) for l in c if l["drenagem"] == "0"
+                      and inicio * S <= int(l["inicio_ns"]) - m["t0Ns"] < fim * S]
+            assert sum(tempos) / len(tempos) / MS == pytest.approx(media, rel=0.05)
+
+        # As consultas vao do aquecimento ao fim da carga
+        assert {l["fase"] for l in consultas} == {"aquecimento", "fase1"}
+
+
+def test_req_g05_as_duas_combinacoes_receberam_as_mesmas_chegadas(dois_testes):
+    listas = [[(int(p["planejado_ns"]) - m["t0Ns"]) / MS for p in ler(pasta, "a_pagamentos")]
+              for pasta, m in dois_testes.values()]
+    assert len(listas[0]) == len(listas[1])
+    assert max(abs(i - j) for i, j in zip(*listas)) < 5
+
+
+def test_req_a08_recursos_uma_vez_por_segundo(dois_testes, capsys):
+    for combinacao, (pasta, m) in dois_testes.items():
+        linhas = ler(pasta, "recursos")
+        assert {l["processo"] for l in linhas} == {"gateway", "adquirente", "gerador", "postgres"}
+        instantes = sorted({int(l["t_ns"]) for l in linhas})
+        lacunas = [(j - i) / S for i, j in zip(instantes, instantes[1:])]
+        assert max(lacunas) < 1.5 and min(lacunas) > 0.5
+        # Do antes do aquecimento ate a carga acabar
+        assert instantes[0] < m["t0Ns"] - 10 * S and instantes[-1] > m["t0Ns"] + 20 * S
+        with capsys.disabled():
+            print(f"\n  {combinacao}: maior lacuna {max(lacunas):.2f} s")
+            for parte in ("gateway", "adquirente", "gerador", "postgres"):
+                da_parte = [l for l in linhas if l["processo"] == parte]
+                cpu = [float(l["cpu_pct_da_cota"]) for l in da_parte if l["cpu_pct_da_cota"]]
+                memoria = max(float(l["memoria_mb"]) for l in da_parte)
+                print(f"    {parte:10} {len(da_parte)} amostras; CPU maxima {max(cpu):.0f}% da cota; "
+                      f"memoria maxima {memoria:.0f} MB")
+                assert 0 <= min(cpu) and max(cpu) <= 110 and memoria > 5
+        assert m["relogio"]["amplitudeMs"] <= 50 and abs(m["relogio"]["desalinhamentoMs"]) <= 50
+
+
+def test_req_f01_b_com_outra_combinacao_interrompe_antes_da_carga(dois_testes, tmp_path):
+    # B ficou com o conjunto; pede-se `blk` sem recriar.
+    teste = execucao.Teste(uso="r1", n="1", combinacao="blk", cenario="SC1", reinicia=False)
+    with pytest.raises(TesteInterrompido, match="profiles"):
+        execucao.executar(teste, curta(20, 10), X, tmp_path, projeto=PROJETO)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_erro_no_meio_da_carga_nao_deixa_o_k6_rodando(dois_testes, tmp_path, monkeypatch):
+    def falhar(*_) -> None:
+        raise TesteInterrompido("de proposito")
+
+    monkeypatch.setattr(execucao, "_esperar_fim_da_carga", falhar)
+    teste = execucao.Teste(uso="r1", n="1", combinacao=TUDO, cenario="SC1", reinicia=False)
+    with pytest.raises(TesteInterrompido, match="de proposito"):
+        execucao.executar(teste, curta(20, 10), X, tmp_path, projeto=PROJETO)
+    vivos = subprocess.run(["docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={PROJETO}",
+                            "--filter", "label=com.docker.compose.service=gerador"],
+                           capture_output=True, text=True, check=True).stdout
+    assert vivos == ""
+
+
+def test_req_e01_drenagem_acelerada_nao_muda_a_contagem(conteineres, tmp_path, monkeypatch, capsys):
+    """SC1 curto na `base`, lento ate o fim da carga, para sobrar fila. Com e sem POST /drenar no fim.
+
+    A segunda execucao usa o mesmo B, so zerado, como entre dois cenarios da mesma combinacao (SPEC 8.3).
+    """
+    cobrados = {}
+    for acelerada in (True, False):
+        pasta = tmp_path / str(acelerada)
+        pasta.mkdir()
+        if not acelerada:
+            monkeypatch.setattr(execucao, "_acelerar_c", lambda: None)
+        teste = execucao.Teste(uso="r1", n="1", combinacao="base", cenario="SC1", reinicia=acelerada)
+        m = execucao.executar(teste, curta(20, 20), X, pasta, projeto=PROJETO)
+        chamadas = ler(pasta, "c_chamadas")
+        na_drenagem = sum(l["drenagem"] == "1" for l in chamadas)
+        cobrados[acelerada] = Counter(l["id_pagamento"] for l in chamadas if l["cobrou"] == "1")
+        with capsys.disabled():
+            print(f"\n  acelerada={acelerada}: {len(cobrados[acelerada])} pagamentos cobrados, {na_drenagem} na "
+                  f"drenagem, que durou {m['duracaoS']['drenagem']} s")
+        assert (na_drenagem > 0) == acelerada, "nao sobrou fila: o teste nao provou nada"
+        assert set(cobrados[acelerada].values()) == {1}
+    assert cobrados[True] == cobrados[False]
