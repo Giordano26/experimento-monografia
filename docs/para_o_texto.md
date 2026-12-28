@@ -1,0 +1,34 @@
+# Para incluir no texto da monografia
+
+Lista de pendências para a fase de escrita. Só entra aqui o que o **texto** precisa dizer. O motivo completo fica na origem citada.
+Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimento.
+
+## Capítulos 3 e 4: ambiente, arquitetura e procedimento
+
+- [ ] **Banco em memória.** PostgreSQL em `tmpfs`, com `synchronous_commit=off`, porque o disco não é objeto de estudo. (SPEC 3.4, REQ-I04)
+- [ ] **Prazo de B menor que o de A.** Os 4,3 s não incluem a espera na fila do Tomcat nem a espera de até 250 ms por conexão do *pool* HTTP em cada tentativa. Com a do *pool*, o pior caso teórico seria 5,05 s, acima dos 5 s de A. Não deve ocorrer, porque são 400 conexões para 200 threads, e VAL08 reprova o teste se ocorrer. (REQ-T05; `decisoes.md`, fase 3)
+- [ ] **Quando B afirma "não cobrado".** Só se recusou localmente, se a falha veio antes do envio ou se C respondeu 5xx. Na dúvida, responde `DESCONHECIDO`. (REQ-B07; `decisoes.md`, fase 3)
+- [ ] **Drenagem acelerada no fim de cada teste.** Não altera o que A viu. Em SC4 com `rt`, pode haver pequena diferença na contagem de cobranças. (SPEC 8.2, REQ-E01)
+- [ ] **Chegadas de Poisson: vale para os instantes planejados.** O coeficiente de variação deles foi 0,998. O dos enviados ficou entre 1,11 e 1,16, fora de 1 ± 5%. O critério foi fixado depois de ver o primeiro valor. A latência conta do instante planejado, então o atraso do gerador aparece na medida. (`gerador.md`; `decisoes.md`, fase 2)
+- [ ] **Relógio do WSL.** Com o acerto de hora do Ubuntu ligado, o relógio monotônico andava 8,3% devagar. Foi corrigido antes de qualquer dado, e as medidas de tempo de C foram repetidas, exceto a maior pausa de coleta de lixo. (`ambiente.md`)
+
+## Métricas e análise
+
+- [ ] **A regra de recomendação mudou** de "menor maior arrependimento" para cobertura, antes dos dados, mas depois da simulação. (SPEC 9.8 e 14, item 13; `decisoes.md`)
+- [ ] **O limiar de 30% do circuit breaker não é recomendação.** Foi escolhido para expor a interação com o retry. Mostrar 30% e 50% com o mesmo destaque. (SPEC 5.1; REQ-N14)
+- [ ] **As hipóteses foram registradas antes da execução, mas depois da simulação.** Os números **[SIM]** nunca são dados. (SPEC 1.1)
+- [ ] **L = X·W não é resultado.** Serve só para conferir a instrumentação. (SPEC 1.2)
+- [ ] **Sem teste de significância,** e por quê. (REQ-N04)
+- [ ] **Cobertura não é probabilidade.** Conta situações testadas, não a frequência delas na prática. (SPEC 9.8)
+
+## Limitações e ameaças à validade
+
+- [ ] **As 13 limitações da SPEC 14.** Conferir uma a uma na escrita; a lista fica só lá.
+- [ ] **Fila do Tomcat no valor padrão.** É condição para o colapso de H1. (REQ-B02; SPEC 14, item 4)
+- [ ] **Falha total de C e falhas simultâneas em A e C não foram medidas.** (SPEC 2.3)
+- [ ] **Afirmações do texto que o experimento não testa.** Conferir a tabela da SPEC 2.3.
+
+## Depende dos dados
+
+- [ ] **Se H12 se confirmar:** a frase da seção 1.3 da monografia, "depende de onde ela está", fica incompleta. O autor decide. (SPEC 1.1)
+- [ ] **Se o y das referências diferir mais que δ entre noites:** relatar como ameaça à validade. (REQ-N07)

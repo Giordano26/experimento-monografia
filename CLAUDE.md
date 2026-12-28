@@ -8,6 +8,7 @@ Experimento controlado A (k6) → B (gateway) → C (adquirente simulado). Mede 
 - `COMECE_AQUI.md`: guia do autor. Não é instrução para você. Se mudar um comando, avise que ele precisa ser atualizado.
 - `config.yml`: parâmetros do experimento. Critérios fixos ficam só em `experimento/criterios.py` (SPEC 10). O resto do código não repete valores.
 - `docs/decisoes.md`: registre aqui toda decisão que a spec não fixou, com o motivo.
+- `docs/para_o_texto.md`: o que a monografia precisa declarar. Será revisto na fase de escrita.
 
 ## Como trabalhar
 1. Só faça a fase que o autor pediu. Ao terminar, pare e resuma.
@@ -17,6 +18,7 @@ Experimento controlado A (k6) → B (gateway) → C (adquirente simulado). Mede 
 5. Não altere `SPEC.md` nem `docs/hipoteses.md` sem o autor pedir.
 6. Um commit pequeno por requisito ou grupo de requisitos. Rode todos os testes antes.
 7. Código simples. O autor precisa explicá-lo à banca. Sem camada, biblioteca ou opção que a spec não peça.
+8. Surgiu algo que o texto da monografia precisa dizer (limitação, ressalva, ameaça à validade, escolha de método)? Registre em `docs/para_o_texto.md` na mesma hora, com a origem, e cite no resumo da fase. Não apague item; só o autor marca como escrito.
 
 ## Proibido
 - **Rodar `./exp preparar`, `./exp liberar` ou `./exp bateria`.** Só o autor roda. Você pode rodar `verificar`, `construir`, `ensaio`, `status`, `relatorio`, `analisar` e os testes.
