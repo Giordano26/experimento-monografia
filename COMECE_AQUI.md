@@ -83,7 +83,8 @@ O k6, o banco e o resto rodam em contêineres: não precisa instalar mais nada. 
 docker run --rm hello-world
 ```
 
-### 1.4 Ajustes de rede
+### 1.4 Ajustes de rede e do relógio
+Rede:
 ```bash
 sudo tee /etc/sysctl.d/99-experimento.conf <<'EOT'
 net.ipv4.ip_local_port_range = 10000 65000
@@ -92,6 +93,15 @@ net.netfilter.nf_conntrack_max = 524288
 EOT
 sudo sysctl --system
 ```
+Relógio: desligue o acerto de hora do Ubuntu. O Windows continua a acertar a hora.
+```bash
+sudo timedatectl set-ntp false
+```
+Depois rode `wsl --shutdown` no PowerShell e abra o Ubuntu de novo. Isso fecha tudo o que estiver aberto nele. Confira:
+```bash
+timedatectl | grep NTP
+```
+Tem de aparecer `NTP service: inactive`. Com esse acerto ligado, o relógio do Ubuntu chegou a andar 8% devagar e a saltar quase 3 s, o que estraga as medidas (`docs/ambiente.md`).
 
 ### 1.5 Claude Code
 Precisa de um plano pago do Claude.
