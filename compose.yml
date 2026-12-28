@@ -71,7 +71,19 @@ services:
   gerador:
     <<: *comum
     image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
-    profiles: [gerador]       # so sobe quando chamado; a fase 2 define o comando
+    profiles: [gerador]       # so sobe quando chamado, por experimento/execucao.py
     cpuset: ${RECURSOS_GERADOR_CPUS:?use ./exp}
     mem_limit: ${RECURSOS_GERADOR_MEMORIA:?use ./exp}
     user: ${USUARIO:?use ./exp}
+    volumes:                  # a pasta do teste entra em /dados na hora da chamada
+      - ./gerador:/gerador:ro
+    command:                  # REQ-A07
+      - run
+      - --no-usage-report
+      - --quiet
+      - --log-output=none
+      - --log-format
+      - raw
+      - --console-output
+      - /dados/k6.csv
+      - /gerador/gerador.js

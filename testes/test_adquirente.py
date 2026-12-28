@@ -1,59 +1,18 @@
 """Sistema C no conteiner de producao: mesmos limites, JVM e opcoes do compose.yml (SPEC 4 e 12)."""
 
 import asyncio
-import csv
-import io
 import json
-import subprocess
 import time
-import urllib.request
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Iterator
 
 import pytest
 
-from apoio import compose
+from apoio import ETIQUETA, MS, admin, agenda, compose, esperar, estado, exportar, ligar_c, parado
 from experimento import configuracao
 
 CONFIG = configuracao.carregar()
 VAGAS = CONFIG["adquirente"]["vagas"]
 MEDIA_MS = CONFIG["adquirente"]["media_ms"]
-ETIQUETA = "1.0-teste"
-SEMPRE_NS = 2**63 - 1
-MS = 1_000_000
-
-
-def admin(metodo: str, caminho: str, corpo: object = None) -> str:
-    dados = json.dumps(corpo).encode() if corpo is not None else b""
-    pedido = urllib.request.Request(f"http://127.0.0.1:18083{caminho}", method=metodo,
-                                    data=dados if metodo == "POST" else None)
-    with urllib.request.urlopen(pedido, timeout=30) as resposta:
-        return resposta.read().decode()
-
-
-def estado() -> dict:
-    return json.loads(admin("GET", "/estado"))
-
-
-def exportar(nome: str) -> list[dict[str, int]]:
-    linhas = csv.DictReader(io.StringIO(admin("GET", f"/exportar/{nome}")))
-    return [{k: v if k == "id_pagamento" else int(v) for k, v in linha.items()} for linha in linhas]
-
-
-def agenda(media_ms: float, rede_ms: float = 0, erro: float = 0.0) -> None:
-    admin("POST", "/agenda", {"sementeTempo": 1, "sementeFalha": 2, "trechos": [
-        {"inicioNs": 0, "fimNs": SEMPRE_NS, "mediaMs": media_ms, "redeMs": rede_ms, "erro": erro}]})
-
-
-def esperar(condicao: Callable[[], bool], limite_s: float) -> None:
-    fim = time.monotonic() + limite_s
-    while not condicao():
-        assert time.monotonic() < fim, f"C nao chegou ao estado esperado: {estado()}"
-        time.sleep(0.1)
-
-
-def parado() -> bool:
-    e = estado()
-    return e["emAtendimento"] == e["naFila"] == e["aguardandoRede"] == 0
 
 
 async def cobrar(conexao: tuple[asyncio.StreamReader, asyncio.StreamWriter], id_pagamento: str) -> int:
@@ -71,36 +30,9 @@ def conectar() -> Awaitable[tuple[asyncio.StreamReader, asyncio.StreamWriter]]:
     return asyncio.open_connection("127.0.0.1", 18081)
 
 
-def ligar(cv: str) -> None:
-    compose("up", "-d", "--no-build", "--force-recreate", "adquirente",
-            VERSAO_SPEC=ETIQUETA, ADQUIRENTE_CV=cv)
-
-    def no_ar() -> bool:
-        try:
-            return json.loads(admin("GET", "/saude")) == {"pronto": True}
-        except OSError:
-            return False
-
-    fim = time.monotonic() + 30
-    while not no_ar():
-        assert time.monotonic() < fim, "C nao subiu"
-        time.sleep(0.2)
-
-
 @pytest.fixture(scope="module")
-def imagem() -> Iterator[None]:
-    em_uso = subprocess.run(["ss", "-ltnH", "sport = :18081 or sport = :18083"],
-                            capture_output=True, text=True, check=True).stdout
-    assert not em_uso, "Portas de C em uso. Pare os conteineres do experimento antes dos testes."
-    subprocess.run(["mvn", "-q", "-DskipTests", "-pl", "adquirente", "package"], cwd=configuracao.RAIZ, check=True)
-    compose("build", "adquirente", VERSAO_SPEC=ETIQUETA)
-    yield
-    compose("down", VERSAO_SPEC=ETIQUETA)
-
-
-@pytest.fixture(scope="module")
-def c_no_ar(imagem: None) -> None:
-    ligar(cv=str(CONFIG["adquirente"]["cv"]))
+def c_no_ar(imagem_c: None) -> None:
+    ligar_c(cv=str(CONFIG["adquirente"]["cv"]))
 
 
 @pytest.fixture
@@ -233,9 +165,9 @@ def test_req_a08_nanotime_do_conteiner_e_o_monotonic_do_python(c, capsys):
     assert max(foras) + chamada_ms * MS < 50 * MS
 
 
-def test_req_c01_c_nao_atrasa_a_resposta(imagem, capsys):
+def test_req_c01_c_nao_atrasa_a_resposta(imagem_c, capsys):
     # Por ultimo: recria C com tempo fixo.
-    ligar(cv="0")
+    ligar_c(cv="0")
 
     async def repetir() -> list[float]:
         conexoes = [await conectar() for _ in range(25)]
