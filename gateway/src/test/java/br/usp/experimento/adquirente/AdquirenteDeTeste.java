@@ -2,6 +2,7 @@ package br.usp.experimento.adquirente;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Random;
 
 /** O sistema C de verdade, em portas livres, com tempo fixo. Fica neste pacote para alcancar as classes de C. */
 public final class AdquirenteDeTeste implements AutoCloseable {
@@ -21,6 +22,26 @@ public final class AdquirenteDeTeste implements AutoCloseable {
         }
         var sempre = new Agenda.Trecho(Long.MIN_VALUE, Long.MAX_VALUE, mediaMs, 0, erro);
         atendimento.definirAgenda(new Agenda(1, 2, List.of(sempre)));
+    }
+
+    /** O mesmo, mas as primeiras chamadas falham ou nao nesta ordem exata. Procura uma semente que de isso. */
+    public void recomecarComSequencia(double mediaMs, boolean... falha) throws InterruptedException {
+        recomecar(mediaMs, 0);
+        long semente = 0;
+        while (!daEssaSequencia(new Random(semente), falha)) {
+            semente++;
+        }
+        var sempre = new Agenda.Trecho(Long.MIN_VALUE, Long.MAX_VALUE, mediaMs, 0, 0.5);
+        atendimento.definirAgenda(new Agenda(1, semente, List.of(sempre)));
+    }
+
+    private static boolean daEssaSequencia(Random sorteio, boolean[] falha) {
+        for (boolean f : falha) {
+            if (sorteio.nextDouble() < 0.5 != f) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public String url() {

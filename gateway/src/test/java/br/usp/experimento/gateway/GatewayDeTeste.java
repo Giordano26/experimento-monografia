@@ -77,17 +77,57 @@ final class GatewayDeTeste implements AutoCloseable {
         return respostas;
     }
 
+    CompletableFuture<HttpResponse<String>> consultar(String id) {
+        var pedido = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + portaPagamentos + "/pagamentos/" + id))
+                .build();
+        return cliente.sendAsync(pedido, HttpResponse.BodyHandlers.ofString());
+    }
+
     String admin(String caminho) {
+        HttpResponse<String> r = chamarAdmin("GET", caminho);
+        if (r.statusCode() != 200) {
+            throw new AssertionError(caminho + " devolveu " + r.statusCode() + ": " + r.body());
+        }
+        return r.body();
+    }
+
+    /** POST /zerar: devolve o status. */
+    int zerar() {
+        return chamarAdmin("POST", "/zerar").statusCode();
+    }
+
+    private HttpResponse<String> chamarAdmin(String metodo, String caminho) {
         try {
-            var pedido = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + portaAdmin + caminho)).build();
-            HttpResponse<String> r = cliente.send(pedido, HttpResponse.BodyHandlers.ofString());
-            if (r.statusCode() != 200) {
-                throw new AssertionError(caminho + " devolveu " + r.statusCode() + ": " + r.body());
-            }
-            return r.body();
+            var pedido = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + portaAdmin + caminho))
+                    .method(metodo, HttpRequest.BodyPublishers.noBody()).build();
+            return cliente.send(pedido, HttpResponse.BodyHandlers.ofString());
         } catch (IOException | InterruptedException e) {
             throw new AssertionError(caminho + " nao respondeu", e);
         }
+    }
+
+    /** Uma linha de b_requisicoes, ja separada em colunas. Espera ela ser gravada. */
+    String[] registro(String id) throws InterruptedException {
+        esperar("registro de " + id, () -> admin("/exportar/requisicoes").contains("\n" + id + ","));
+        return admin("/exportar/requisicoes").lines().filter(l -> l.startsWith(id + ",")).findFirst().orElseThrow()
+                .split(",", -1);
+    }
+
+    void esperarParar() throws InterruptedException {
+        esperar("B parado", () -> estado("emAndamento") + estado("threadsOcupadas") + estado("filaTomcat") == 0);
+    }
+
+    /** As tecnicas em uso agora. A zeragem troca todas. */
+    TecnicasEmUso.Conjunto tecnicas() {
+        return contexto.getBean(TecnicasEmUso.class).atual();
+    }
+
+    boolean temFiltroDeAdmissao() {
+        return contexto.getBeanNamesForType(FiltroDeAdmissao.class).length > 0;
+    }
+
+    int conexoesOciosasComC() {
+        return contexto.getBean(ClienteC.class).usoDoPool().getAvailable();
     }
 
     @SuppressWarnings("unchecked")

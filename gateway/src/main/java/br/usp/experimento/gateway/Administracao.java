@@ -24,23 +24,31 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 class Administracao {
 
+    private record Resposta(int http, String corpo) {
+    }
+
     private final int portaPedida;
     private final Environment ambiente;
     private final Estado estado;
     private final RegistroDeRequisicoes requisicoes;
     private final Banco banco;
+    private final ClienteC clienteC;
+    private final TecnicasEmUso tecnicas;
     private final JsonMapper json;
     private final ExecutorService threads = Executors.newFixedThreadPool(2);
     private HttpServer servidor;
 
     /** Porta 0 significa uma porta livre qualquer (testes). */
     Administracao(@Value("${gateway.porta-admin}") int porta, Environment ambiente, Estado estado,
-            RegistroDeRequisicoes requisicoes, Banco banco, JsonMapper json) {
+            RegistroDeRequisicoes requisicoes, Banco banco, ClienteC clienteC, TecnicasEmUso tecnicas,
+            JsonMapper json) {
         this.portaPedida = porta;
         this.ambiente = ambiente;
         this.estado = estado;
         this.requisicoes = requisicoes;
         this.banco = banco;
+        this.clienteC = clienteC;
+        this.tecnicas = tecnicas;
         this.json = json;
     }
 
@@ -58,6 +66,8 @@ class Administracao {
         consulta("/exportar/requisicoes", "text/csv", requisicoes::csv);
         consulta("/exportar/amostras", "text/csv", estado::csvAmostras);
         consulta("/exportar/banco", "text/csv", banco::csv);
+        rota("POST", "/zerar", "application/json", () -> zerar()
+                ? new Resposta(200, "{}") : new Resposta(409, "{\"erro\":\"ha requisicao em andamento\"}"));
         servidor.start();
     }
 
@@ -81,16 +91,35 @@ class Administracao {
         return config;
     }
 
+    /** REQ-B08. Devolve false, sem mudar nada, se houver requisicao em andamento. */
+    private synchronized boolean zerar() {
+        if (estado.haRequisicaoEmAndamento()) {
+            return false;
+        }
+        tecnicas.recriar(); // objetos novos, e nao reset()
+        banco.zerar();
+        requisicoes.limpar();
+        estado.limparAmostras();
+        clienteC.fecharConexoesOciosas();
+        System.gc();
+        return true;
+    }
+
     private void consulta(String caminho, String tipo, Supplier<String> conteudo) {
+        rota("GET", caminho, tipo, () -> new Resposta(200, conteudo.get()));
+    }
+
+    private void rota(String metodo, String caminho, String tipo, Supplier<Resposta> acao) {
         servidor.createContext(caminho, troca -> {
             try (troca) {
-                if (!troca.getRequestMethod().equals("GET")) {
+                if (!troca.getRequestMethod().equals(metodo)) {
                     troca.sendResponseHeaders(405, -1);
                     return;
                 }
-                byte[] corpo = conteudo.get().getBytes(StandardCharsets.UTF_8);
+                Resposta resposta = acao.get();
+                byte[] corpo = resposta.corpo().getBytes(StandardCharsets.UTF_8);
                 troca.getResponseHeaders().set("Content-Type", tipo);
-                troca.sendResponseHeaders(200, corpo.length);
+                troca.sendResponseHeaders(resposta.http(), corpo.length);
                 troca.getResponseBody().write(corpo);
             }
         });

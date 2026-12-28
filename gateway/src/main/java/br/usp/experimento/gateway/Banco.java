@@ -34,6 +34,14 @@ class Banco {
                 + "WHERE id_pagamento = ?", estado, codigo, tentativas, finalizadoNs, idPagamento);
     }
 
+    /** Esvazia a tabela e recria a linha que as consultas leem (SPEC 5.4). */
+    void zerar() {
+        admin.execute("TRUNCATE pagamento");
+        long agoraNs = System.nanoTime();
+        admin.update("INSERT INTO pagamento (id_pagamento, valor_centavos, estado, recebido_ns, finalizado_ns) "
+                + "VALUES ('consulta-fixa', 1000, 'AUTORIZADO', ?, ?)", agoraNs, agoraNs);
+    }
+
     int linhas() {
         return admin.queryForObject("SELECT count(*) FROM pagamento", Integer.class);
     }

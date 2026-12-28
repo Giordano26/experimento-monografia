@@ -26,10 +26,17 @@ final class ArquivosDoProjeto {
         return simples;
     }
 
-    /** Os mesmos, com os nomes das variaveis de ambiente que B recebe: GATEWAY_THREADS_MAX... */
+    /** Toda a secao "gateway", com os nomes que B recebe: GATEWAY_THREADS_MAX, GATEWAY_RETRY_TENTATIVAS... */
     static Map<String, String> variaveisDoGateway() {
         var variaveis = new TreeMap<String, String>();
-        gatewaySemTecnicas().forEach((nome, valor) -> variaveis.put("GATEWAY_" + nome.toUpperCase(), valor.toString()));
+        mapa(ler("config.yml").get("gateway")).forEach((nome, valor) -> {
+            String variavel = "GATEWAY_" + nome.toUpperCase();
+            if (valor instanceof Map) {
+                mapa(valor).forEach((chave, v) -> variaveis.put(variavel + "_" + chave.toUpperCase(), v.toString()));
+            } else {
+                variaveis.put(variavel, valor.toString());
+            }
+        });
         return variaveis;
     }
 

@@ -62,6 +62,12 @@ class RegistroDeRequisicoes implements Filter {
         }
     }
 
+    void limpar() {
+        synchronized (linhas) {
+            linhas.clear();
+        }
+    }
+
     String csv() {
         List<Linha> copia;
         synchronized (linhas) {
@@ -72,7 +78,7 @@ class RegistroDeRequisicoes implements Filter {
         for (Linha l : copia) {
             Requisicao r = l.requisicao();
             csv.append(r.idPagamento).append(',').append(r.tipo).append(',').append(r.entradaNs)
-                    .append(",,") // admitido_ns: vazio enquanto nao ha admissao
+                    .append(',').append(r.admitidoNs == null ? "" : r.admitidoNs).append(',')
                     .append(l.saidaNs()).append(',').append(l.http()).append(',')
                     .append(r.codigo == null ? "" : r.codigo).append(',').append(r.tentativas).append(',')
                     .append(r.tempoCNs / 1000).append('\n');

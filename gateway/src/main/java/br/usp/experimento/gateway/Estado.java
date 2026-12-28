@@ -2,6 +2,8 @@ package br.usp.experimento.gateway;
 
 import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.HikariPoolMXBean;
+import io.github.resilience4j.bulkhead.Bulkhead;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,16 +28,19 @@ class Estado {
     private final ClienteC clienteC;
     private final HikariDataSource poolBanco;
     private final Banco banco;
+    private final TecnicasEmUso tecnicas;
     private final List<Amostra> amostras = new ArrayList<>(); // sempre com ela travada
     private AbstractProtocol<?> conector;
     private ThreadPoolExecutor threads;
     private Thread amostrador;
 
-    Estado(RegistroDeRequisicoes requisicoes, ClienteC clienteC, HikariDataSource poolBanco, Banco banco) {
+    Estado(RegistroDeRequisicoes requisicoes, ClienteC clienteC, HikariDataSource poolBanco, Banco banco,
+            TecnicasEmUso tecnicas) {
         this.requisicoes = requisicoes;
         this.clienteC = clienteC;
         this.poolBanco = poolBanco;
         this.banco = banco;
+        this.tecnicas = tecnicas;
     }
 
     /** O executor do Tomcat so existe depois que o servidor sobe. */
@@ -71,16 +76,18 @@ class Estado {
     private Map<String, Object> campos(Object linhasNoBanco) {
         PoolStats http = clienteC.usoDoPool();
         HikariPoolMXBean conexoes = poolBanco.getHikariPoolMXBean();
+        TecnicasEmUso.Conjunto t = tecnicas.atual();
         var c = new LinkedHashMap<String, Object>();
         c.put("emAndamento", requisicoes.emAndamento());
         c.put("threadsOcupadas", threads.getActiveCount());
         c.put("filaTomcat", threads.getQueue().size());
         // Sem a tecnica, o campo mostra o valor de repouso.
-        c.put("admissaoEmUso", 0);
-        c.put("admissaoEsperando", 0);
-        c.put("bulkheadEmUso", 0);
-        c.put("circuito", "FECHADO");
-        c.put("chamadasNaJanela", 0);
+        c.put("admissaoEmUso", t.admissao() == null ? 0 : t.admissao().emUso());
+        c.put("admissaoEsperando", t.admissao() == null ? 0 : t.admissao().esperando());
+        c.put("bulkheadEmUso", t.bulkhead() == null ? 0 : emUso(t.bulkhead().getMetrics()));
+        c.put("circuito", t.circuitBreaker() == null ? "FECHADO" : nome(t.circuitBreaker().getState()));
+        c.put("chamadasNaJanela", t.circuitBreaker() == null ? 0
+                : t.circuitBreaker().getMetrics().getNumberOfBufferedCalls());
         c.put("poolHttpEmUso", http.getLeased());
         c.put("poolHttpEsperando", http.getPending());
         c.put("poolBancoEmUso", conexoes.getActiveConnections());
@@ -88,6 +95,30 @@ class Estado {
         c.put("linhasNoBanco", linhasNoBanco);
         c.put("registros", requisicoes.registros());
         return c;
+    }
+
+    private static int emUso(Bulkhead.Metrics bulkhead) {
+        return bulkhead.getMaxAllowedConcurrentCalls() - bulkhead.getAvailableConcurrentCalls();
+    }
+
+    private static String nome(CircuitBreaker.State estado) {
+        return switch (estado) {
+            case CLOSED -> "FECHADO";
+            case OPEN -> "ABERTO";
+            case HALF_OPEN -> "SEMIABERTO";
+            default -> throw new IllegalStateException("estado que B nunca usa: " + estado);
+        };
+    }
+
+    /** Inclui quem espera na fila do Tomcat e a thread que ainda nao chegou ao primeiro filtro. */
+    boolean haRequisicaoEmAndamento() {
+        return requisicoes.emAndamento() + threads.getActiveCount() + threads.getQueue().size() > 0;
+    }
+
+    void limparAmostras() {
+        synchronized (amostras) {
+            amostras.clear();
+        }
     }
 
     /** Parametros efetivos, com os nomes do config.yml. */
@@ -98,6 +129,7 @@ class Estado {
         p.put("accept_count", conector.getAcceptCount());
         p.put("pool_banco", poolBanco.getMaximumPoolSize());
         p.putAll(clienteC.parametros());
+        p.putAll(tecnicas.emVigor());
         return p;
     }
 

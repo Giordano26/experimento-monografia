@@ -19,6 +19,7 @@ import org.apache.hc.core5.http.ConnectionRequestTimeoutException;
 import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.io.entity.StringEntity;
 import org.apache.hc.core5.pool.PoolStats;
+import org.apache.hc.core5.util.TimeValue;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -83,6 +84,11 @@ class ClienteC {
                 || e instanceof BindException                            // sem porta local livre
                 || e instanceof NoRouteToHostException;
         return antesDoEnvio ? new FalhaSemCobranca(C_INACESSIVEL) : new SemResposta();
+    }
+
+    /** So as ociosas; quem zera ja conferiu que nao ha chamada em andamento (REQ-B08). */
+    void fecharConexoesOciosas() {
+        pool.closeIdle(TimeValue.ZERO_MILLISECONDS);
     }
 
     PoolStats usoDoPool() {

@@ -29,3 +29,22 @@ gateway:
   timeout-conexao-ms: ${GATEWAY_TIMEOUT_CONEXAO_MS}
   timeout-resposta-ms: ${GATEWAY_TIMEOUT_RESPOSTA_MS}
   timeout-obter-conexao-ms: ${GATEWAY_TIMEOUT_OBTER_CONEXAO_MS}
+  # Tecnicas: cada uma so existe com o profile de mesmo nome (SPEC 5.2)
+  admissao:
+    limite: ${GATEWAY_ADMISSAO_LIMITE}
+    fila: ${GATEWAY_ADMISSAO_FILA}
+    espera-ms: ${GATEWAY_ADMISSAO_ESPERA_MS}
+  bulkhead:
+    limite: ${GATEWAY_BULKHEAD_LIMITE}
+    espera-ms: ${GATEWAY_BULKHEAD_ESPERA_MS}
+  circuit-breaker:
+    janela-s: ${GATEWAY_CIRCUIT_BREAKER_JANELA_S}
+    minimo-chamadas: ${GATEWAY_CIRCUIT_BREAKER_MINIMO_CHAMADAS}
+    limiar-pct: ${GATEWAY_CIRCUIT_BREAKER_LIMIAR_PCT}
+    aberto-s: ${GATEWAY_CIRCUIT_BREAKER_ABERTO_S}
+    semiaberto-chamadas: ${GATEWAY_CIRCUIT_BREAKER_SEMIABERTO_CHAMADAS}
+  retry:
+    tentativas: ${GATEWAY_RETRY_TENTATIVAS}
+    espera-ms: ${GATEWAY_RETRY_ESPERA_MS}
+    multiplicador: ${GATEWAY_RETRY_MULTIPLICADOR}
+    variacao: ${GATEWAY_RETRY_VARIACAO}

@@ -1,5 +1,7 @@
 package br.usp.experimento.gateway;
 
+import io.github.resilience4j.bulkhead.BulkheadFullException;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
@@ -21,11 +23,12 @@ class Pagamentos {
 
     private final Banco banco;
     private final ClienteC clienteC;
-    private final CadeiaDeProtecao cadeia = new CadeiaDeProtecao(null, null, null); // tecnicas: fase 4
+    private final TecnicasEmUso tecnicas;
 
-    Pagamentos(Banco banco, ClienteC clienteC) {
+    Pagamentos(Banco banco, ClienteC clienteC, TecnicasEmUso tecnicas) {
         this.banco = banco;
         this.clienteC = clienteC;
+        this.tecnicas = tecnicas;
     }
 
     @PostMapping("/pagamentos")
@@ -40,19 +43,32 @@ class Pagamentos {
         String estado;
         ResponseEntity<Object> resposta;
         try {
-            cadeia.executar(() -> chamarC(pedido, requisicao));
+            tecnicas.atual().cadeia().executar(() -> chamarC(pedido, requisicao));
             estado = "AUTORIZADO";
             resposta = ResponseEntity.ok(new Situacao(estado));
         } catch (FalhaSemCobranca e) {
             estado = "NAO_COBRADO";
             requisicao.codigo = e.codigo();
-            resposta = ResponseEntity.status(502).body(new Recusa(e.codigo(), false));
+            resposta = ResponseEntity.status(502).body(new Recusa(requisicao.codigo, false));
+        } catch (BulkheadFullException e) {
+            estado = "NAO_COBRADO";
+            requisicao.codigo = "BULKHEAD_CHEIO";
+            resposta = recusaLocal(requisicao.codigo, "1");
+        } catch (CallNotPermittedException e) {
+            estado = "NAO_COBRADO";
+            requisicao.codigo = "CIRCUITO_ABERTO";
+            resposta = recusaLocal(requisicao.codigo, "5");
         } catch (SemResposta e) {
             estado = "DESCONHECIDO";
             resposta = ResponseEntity.status(202).body(new Situacao(estado));
         }
         banco.finalizar(id, estado, requisicao.codigo, requisicao.tentativas, System.nanoTime());
         return resposta;
+    }
+
+    /** Se houve tentativa antes, ela falhou sem cobranca: so essas se repetem. Por isso "cobrado" e sempre false. */
+    private static ResponseEntity<Object> recusaLocal(String codigo, String retryAfter) {
+        return ResponseEntity.status(503).header("Retry-After", retryAfter).body(new Recusa(codigo, false));
     }
 
     /** Uma tentativa. O valor devolvido nao importa: sem excecao, C cobrou. */

@@ -9,6 +9,7 @@ class Requisicao {
     final String idPagamento;
     final String tipo;
     final long entradaNs;
+    Long admitidoNs; // nulo se nao ha admissao ou se ela recusou
     String codigo; // nulo se nao houve
     int tentativas;
     long tempoCNs; // soma das chamadas a C
