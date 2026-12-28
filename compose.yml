@@ -34,6 +34,10 @@ services:
     cpuset: ${RECURSOS_ADQUIRENTE_CPUS:?use ./exp}
     mem_limit: ${RECURSOS_ADQUIRENTE_MEMORIA:?use ./exp}
     user: ${USUARIO:?use ./exp}
+    environment:
+      ADQUIRENTE_VAGAS: ${ADQUIRENTE_VAGAS:?use ./exp}
+      ADQUIRENTE_MEDIA_MS: ${ADQUIRENTE_MEDIA_MS:?use ./exp}
+      ADQUIRENTE_CV: ${ADQUIRENTE_CV:?use ./exp}
     command:
       - java
       - -Xms${RECURSOS_ADQUIRENTE_HEAP:?use ./exp}

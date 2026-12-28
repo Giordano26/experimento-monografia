@@ -19,4 +19,6 @@ def variaveis_do_compose(config: dict[str, Any]) -> dict[str, str]:
     for parte, limites in config["recursos"].items():
         for nome, valor in limites.items():
             variaveis[f"RECURSOS_{parte}_{nome}".upper()] = str(valor)
+    for nome, valor in config["adquirente"].items():
+        variaveis[f"ADQUIRENTE_{nome}".upper()] = str(valor)
     return variaveis
