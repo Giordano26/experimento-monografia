@@ -30,4 +30,9 @@ def main(argumentos: list[str] | None = None) -> int:
     leitor = argparse.ArgumentParser(prog="./exp")
     comandos = leitor.add_subparsers(dest="comando", required=True, metavar="comando")
     comandos.add_parser("construir", help="compila e gera as imagens").set_defaults(funcao=construir)
-    return leitor.parse_args(argumentos).funcao()
+    funcao = leitor.parse_args(argumentos).funcao
+    try:
+        return funcao()
+    except configuracao.ConfiguracaoInvalida as erro:
+        print(erro, file=sys.stderr)
+        return 1
