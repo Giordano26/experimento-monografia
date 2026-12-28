@@ -12,7 +12,8 @@ import yaml
 RAIZ = Path(__file__).resolve().parent.parent
 
 TECNICAS = {"adm": "admissao", "blk": "bulkhead", "cb": "circuit-breaker", "rt": "retry"}  # sigla: profile (SPEC 5.2)
-CENARIOS = ["S0", "SA1", "SA2", "SC1", "SC2", "SC3", "SC4", "L050", "L090", "L110", "L125", "L200"]
+CENARIOS_DA_MATRIZ = ["S0", "SA1", "SA2", "SC1", "SC2", "SC3", "SC4"]
+CENARIOS = [*CENARIOS_DA_MATRIZ, "L050", "L090", "L110", "L125", "L200"]
 COMPLEMENTARES = ["adm@60", "adm@60+blk", "adm@80", "adm@80+blk", "cb@50", "adm+cb@50", "blk+cb@50", "cb@50+rt",
                   "adm+blk+cb@50+rt", "base@curva", "adm+blk+cb+rt@curva"]
 
