@@ -15,7 +15,7 @@ Medido na fase 0, em 28/12/2026.
 | Spring Boot | 4.1.4 | teste `ContextoTest` |
 | Tomcat | 11.0.30 | teste `ContextoTest` |
 | HikariCP / driver PostgreSQL / Testcontainers | 7.0.2 / 42.7.15 / 2.0.5 | gerenciadas pelo Spring Boot 4.1.4 |
-| HttpClient 5 | 5.6.5 | gerenciada pelo Spring Boot; ainda não usada (fase 3) |
+| HttpClient 5 | 5.6.5 | gerenciada pelo Spring Boot 4.1.4 |
 | Resilience4j | 2.4.0 | teste `CadeiaDeProtecaoTest` |
 | k6 | v2.4.0 (commit dd9395906d, go1.27.3) | `k6 version` no contêiner |
 | PostgreSQL | 18.7 | `select version()` no contêiner |

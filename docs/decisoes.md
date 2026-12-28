@@ -49,3 +49,20 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **Testes do gerador medem tempo.** Não devem rodar junto com outra carga.
 - **O ±5% do coeficiente de variação (REQ-A09) vale para os intervalos planejados.** Decisão do autor, em 28/12/2026, depois de ver os enviados darem 1,111. A SPEC não dizia quais. Motivo: esse critério confere o sorteio; o envio já é julgado pelo atraso, com p99 de até 50 ms. O valor dos enviados fica em `docs/gerador.md`.
 - **Acerto de hora do Ubuntu desligado.** Motivo: com ele ligado, o relógio monotônico andou 8,3% devagar e o de parede saltava (`docs/ambiente.md`).
+
+## 28/12/2026: fase 3
+
+- **`cobrado:false` só para falha comprovadamente anterior ao envio.** São cinco: conexão recusada, conexão que não abriu em 250 ms, *pool* HTTP esgotado, falta de porta local e destino sem rota. As duas últimas não estão na tabela 5.1, mas também são falha ao conectar. Qualquer outro erro vira `DESCONHECIDO`.
+- **Resposta de C que não seja 200 nem 5xx vira `DESCONHECIDO`.** C nunca faz isso com os dados do k6. Na dúvida, B não afirma "não cobrado" (REQ-B07).
+- **Pedido inválido recebe 400** e não grava nada: valor ausente ou não positivo, `idPagamento` com caractere fora de `[A-Za-z0-9_.-]` ou diferente do cabeçalho `X-Id-Pagamento`.
+- **`idPagamento` repetido recebe 500,** pela chave primária, e não chega a C. A nunca repete (REQ-A04).
+- **O admin conta e exporta as linhas do banco por conexão própria, fora do *pool* de 30.** Motivo: não esperar atrás dos pagamentos e não aparecer em `poolBancoEmUso`.
+- **`linhasNoBanco` fica vazio em `b_amostras`.** Contar as linhas a cada 100 ms pesaria no banco durante a medição. O valor real está em `GET /estado`.
+- **`emAndamento` conta só o que está dentro de B, em uma thread.** Quem espera na fila aparece em `filaTomcat`.
+- **Sem a técnica, `GET /estado` mostra o valor de repouso:** 0 e `FECHADO`. Assim, VAL04 vale para todas as combinações.
+- **`GET /config` usa os nomes do `config.yml`** e mais `profiles`. `pool_http` é o menor entre o limite total e o limite por rota.
+- **`admitido_ns` fica vazio quando não há admissão.**
+- **Parâmetros de B chegam por variáveis `GATEWAY_...`.** Se faltar uma, B não sobe.
+- **Espera pelo *pool* do banco:** fica no padrão do HikariCP (30 s). Não há chave para isso no `config.yml`. VAL08 acusa se a espera aparecer.
+- **A tabela é criada por `schema.sql` quando B sobe.** A linha `consulta-fixa` entra com a zeragem (REQ-B08, fase 4).
+- **Os testes de B chamam o C de verdade,** na mesma JVM, com 300 vagas e tempo fixo.
