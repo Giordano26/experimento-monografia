@@ -24,6 +24,9 @@ class Fim(StrEnum):
     INVALIDOS = "INVALIDOS"        # REQ-E13
     INVARIANTE = "INVARIANTE"      # REQ-M04
     INTERROMPIDA = "INTERROMPIDA"  # B, C, k6 ou disco falhou
+    PAUSADA = "PAUSADA"            # REQ-E10
+    ABORTADA = "ABORTADA"          # REQ-E10, Ctrl+C duas vezes
+    BLOQUEADA = "BLOQUEADA"        # REQ-X03, no meio da noite
 
 
 @dataclass(frozen=True)
@@ -32,17 +35,22 @@ class Resultado:
     mensagem: str
 
 
+Parar = Callable[[], tuple[Fim, str] | None]
+
+
 def rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], config: dict[str, Any],
           executar: Callable[[Teste, Path], Any], derrubar: Callable[[], None], preparacao: Mapping[str, float],
-          limite_s: float, decorrido_s: Callable[[], float]) -> Resultado:
+          limite_s: float, decorrido_s: Callable[[], float], parar: Parar = lambda: None) -> Resultado:
     """Comeca ou continua a bateria `qual` (1 a 4, ou "extra").
 
     executar: grava o teste e o manifesto na pasta dada. derrubar: remove os conteineres.
     preparacao: duracao medida de cada cenario, sem reinicio, e a de "reinicio". Pode faltar.
     decorrido_s: segundos desde a chamada do comando.
+    parar: chamada antes de cada teste. Se devolver algo, a bateria acaba ali.
     """
     try:
-        resultado = _rodar(campanha, qual, plano, config, executar, derrubar, preparacao, limite_s, decorrido_s)
+        resultado = _rodar(campanha, qual, plano, config, executar, derrubar, preparacao, limite_s, decorrido_s,
+                           parar)
     except (TesteInterrompido, OSError) as erro:
         no_meio = "".join(f"{nome} sera refeito, e isso nao conta como tentativa.\n"
                           for nome in campanha.em_andamento())
@@ -57,7 +65,7 @@ def rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], confi
 
 def _rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], config: dict[str, Any],
            executar: Callable[[Teste, Path], Any], derrubar: Callable[[], None], preparacao: Mapping[str, float],
-           limite_s: float, decorrido_s: Callable[[], float]) -> Resultado:
+           limite_s: float, decorrido_s: Callable[[], float], parar: Parar) -> Resultado:
     limites = config["limites"]
     # Cada entrada e lida do disco: todas aqui, e a de cada teste de novo depois que ele roda (REQ-E02).
     lidas = {t.id: campanha.tentativas(t.id) for t in plano}
@@ -86,7 +94,7 @@ def _rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], conf
         return pendentes or refazer
 
     if not fila():
-        return Resultado(Fim.JA_TERMINADA, f"A bateria {qual} ja terminou. {_contagem(campanha, testes, lidas)} "
+        return Resultado(Fim.JA_TERMINADA, f"A bateria {qual} ja terminou. {contagem(campanha, testes, lidas)} "
                                            "Nada foi feito.")
     def limpar() -> None:
         """Guarda o que ficou pela metade e remove os conteineres (REQ-E04)."""
@@ -107,13 +115,16 @@ def _rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], conf
             mesmo_b = anterior is not None and (anterior.rodada, anterior.combinacao) == (t.rodada, t.combinacao)
             quedas = 0
             while True:  # repete so se o teste cair
+                if parada := parar():
+                    fim, texto = parada
+                    return Resultado(fim, f"{texto}\n{contagem(campanha, testes, lidas)}")
                 reinicia = t.reinicia or refacao or not mesmo_b or quedas > 0
                 validos = [a.manifesto for tentativas in lidas.values() for a in tentativas if a.valida]
                 previsto = previsto_s(validos, preparacao, config, t.cenario, reinicia)
                 if decorrido_s() + previsto + limites["reserva_final_s"] > limite_s:
                     return Resultado(Fim.LIMITE, (
                         f"A bateria {qual} parou no limite de tempo: {t.id} levaria cerca de {previsto / 60:.0f} min. "
-                        f"{_contagem(campanha, testes, lidas)}\nPara continuar, rode ./exp bateria {qual} de novo, ou "
+                        f"{contagem(campanha, testes, lidas)}\nPara continuar, rode ./exp bateria {qual} de novo, ou "
                         "deixe o resto para ./exp bateria extra."))
 
                 posicao = 1 if reinicia else posicao + 1
@@ -149,7 +160,7 @@ def _rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], conf
                 return Resultado(Fim.INVALIDOS, (
                     f"A bateria {qual} parou: {len(invalidos)} testes invalidos seguidos.\n" + "\n".join(invalidos)
                     + f"\nAche a causa antes de continuar com ./exp bateria {qual}."))
-    return Resultado(Fim.TERMINOU, f"A bateria {qual} terminou. {_contagem(campanha, testes, lidas)}")
+    return Resultado(Fim.TERMINOU, f"A bateria {qual} terminou. {contagem(campanha, testes, lidas)}")
 
 
 def previsto_s(validos: Iterable[dict[str, Any]], preparacao: Mapping[str, float], config: dict[str, Any],
@@ -179,7 +190,7 @@ def _reprovados(tentativa: Tentativa) -> str:
                      if not c["ok"])
 
 
-def _contagem(campanha: Campanha, testes: Sequence[Planejado], lidas: Mapping[str, list[Tentativa]]) -> str:
+def contagem(campanha: Campanha, testes: Sequence[Planejado], lidas: Mapping[str, list[Tentativa]]) -> str:
     por_situacao: dict[Situacao, list[str]] = {s: [] for s in Situacao}
     for t in testes:
         por_situacao[campanha.situacao(lidas[t.id])].append(t.id)

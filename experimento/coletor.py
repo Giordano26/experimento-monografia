@@ -33,7 +33,7 @@ def ids_dos_conteineres(projeto: str, parte: str) -> list[str]:
     return subprocess.run(
         ["docker", "ps", "-q", "--no-trunc", "--filter", f"label=com.docker.compose.project={projeto}",
          "--filter", f"label=com.docker.compose.service={parte}"],
-        capture_output=True, text=True, check=True).stdout.split()
+        capture_output=True, text=True, check=True, start_new_session=True).stdout.split()
 
 
 class Coletor:

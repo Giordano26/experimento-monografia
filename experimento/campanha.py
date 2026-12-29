@@ -120,6 +120,14 @@ class Campanha:
             os.rename(self._em_andamento / nome, guardados / f"{nome}-{vez}")
         return nomes
 
+    def gravar_json(self, nome: str, dados: dict[str, Any]) -> None:
+        """Troca o arquivo de uma vez: uma queda deixa o antigo ou o novo, nunca um pela metade."""
+        novo = self.pasta / f"{nome}.novo"
+        novo.write_text(json.dumps(dados, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        _fsync(novo)
+        os.replace(novo, self.pasta / nome)
+        _fsync(self.pasta)
+
     # --- diario ---
 
     def registrar(self, evento: str, **dados: Any) -> None:

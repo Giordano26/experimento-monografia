@@ -6,7 +6,16 @@ from collections.abc import Iterator
 import pytest
 
 from apoio import ETIQUETA, compose
-from experimento import configuracao
+from experimento import configuracao, travas
+
+
+@pytest.fixture(autouse=True)
+def fora_da_campanha_de_verdade(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Nenhum teste le nem escreve em campanha/, nem disputa a trava com o autor."""
+    pasta = tmp_path_factory.mktemp("projeto")
+    monkeypatch.setattr(configuracao, "CAMPANHAS", pasta / "campanha")
+    monkeypatch.setattr(travas, "TRAVA", pasta / ".trava")
+    monkeypatch.setattr(travas, "PAUSA", pasta / ".pausar")
 
 
 def _conferir_portas(*portas: int) -> None:

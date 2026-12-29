@@ -127,6 +127,7 @@ def test_spec_7_4_manifesto_tem_as_chaves_da_spec(dois_testes):
         assert m["agendaC"]["trechos"][0]["inicioNs"] == m["t0Ns"]
         assert all(re.fullmatch(r"sha256:[0-9a-f]{64}", i) for i in m["imagens"].values())
         assert re.fullmatch(r"[0-9a-f]{40}", m["commit"])
+        assert m["imagens"] == execucao.imagens_construidas(curta(20, 10)), "REQ-F03: o hash usa outros IDs"
 
 
 def test_req_e01_os_passos_do_teste_aconteceram(dois_testes, capsys):

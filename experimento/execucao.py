@@ -61,7 +61,7 @@ class Teste:
 
 
 def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projeto: str = PROJETO,
-             janela_val03_s: float = criterios.VAL03_JANELA_S) -> dict[str, Any]:
+             janela_val03_s: float = criterios.VAL03_JANELA_S, hash_configuracao: str = "") -> dict[str, Any]:
     """Roda o teste, grava os 8 arquivos, julga, grava o manifesto em `pasta` e o devolve."""
     profiles, config = configuracao.combinacao(config, teste.combinacao)
     esperada = configuracao.config_esperada_de_b(config, profiles)
@@ -135,8 +135,8 @@ def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projet
         "t0Ns": k6.t0_ns,
         "relogioParede": datetime.fromtimestamp((k6.t0_ns + deslocamento_na_partida) / S).astimezone()
                                  .isoformat(timespec="seconds"),
-        "commit": _saida(["git", "rev-parse", "HEAD"]).strip(),
-        "hashConfiguracao": "",  # REQ-F03: preenchido por quem conhece a campanha
+        "commit": saida(["git", "rev-parse", "HEAD"]).strip(),
+        "hashConfiguracao": hash_configuracao,  # REQ-F03. Vazio no ensaio
         "imagens": imagens,
         "reiniciouB": teste.reinicia, "posicaoNaCombinacao": teste.posicao_na_combinacao,
         "testeAnterior": teste.teste_anterior,
@@ -199,7 +199,7 @@ def _k6(config: dict[str, Any], pasta: Path, lista: chegadas.Lista, vus: int, pr
         finally:
             if processo.poll() is None:  # so em erro: o k6 nao pode seguir enviando
                 for id_ in ids_dos_conteineres(projeto, GERADOR):
-                    subprocess.run(["docker", "rm", "-f", id_], capture_output=True)
+                    subprocess.run(["docker", "rm", "-f", id_], capture_output=True, start_new_session=True)
                 processo.kill()
                 processo.wait()
 
@@ -221,7 +221,10 @@ def iniciar_k6(config: dict[str, Any], pasta: Path, t0_ns: int, vus: int, prefix
     for nome, valor in variaveis.items():
         comando += ["-e", f"{nome}={valor}"]
     # O resumo do k6 sai em stdout e mostraria falhas e latencia na tela (SPEC 11.4).
-    return subprocess.Popen([*comando, GERADOR], cwd=configuracao.RAIZ, stdout=subprocess.DEVNULL,
+    # Sessao propria, aqui e em toda chamada: o Ctrl+C do terminal vai para o grupo inteiro, e o primeiro
+    # nao pode derrubar o teste (REQ-E10).
+    return subprocess.Popen([*comando, GERADOR], cwd=configuracao.RAIZ, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, start_new_session=True,
                             env=os.environ | configuracao.variaveis_do_compose(config))
 
 
@@ -299,7 +302,7 @@ def _esperar(condicao: Callable[[], bool], o_que: str) -> None:
 def _banco_no_ar(projeto: str) -> bool:
     ids = ids_dos_conteineres(projeto, "postgres")
     return bool(ids) and subprocess.run(["docker", "exec", ids[0], "pg_isready", "-h", "127.0.0.1", "-p", "15432"],
-                                        capture_output=True).returncode == 0
+                                        capture_output=True, start_new_session=True).returncode == 0
 
 
 def _no_ar(porta: int) -> bool:
@@ -335,12 +338,14 @@ def _exportar(porta: int, nome: str, arquivo: Path) -> str:
 # --- Docker e sistema ---
 
 def _compose(config: dict[str, Any], projeto: str, argumentos: Sequence[str], profiles: Sequence[str] = ()) -> str:
-    return _saida(["docker", "compose", "-p", projeto, *argumentos],
-                  os.environ | configuracao.variaveis_do_compose(config, profiles))
+    return saida(["docker", "compose", "-p", projeto, *argumentos],
+                 os.environ | configuracao.variaveis_do_compose(config, profiles))
 
 
-def _saida(comando: Sequence[str], ambiente: dict[str, str] | None = None) -> str:
-    r = subprocess.run(comando, cwd=configuracao.RAIZ, env=ambiente, capture_output=True, text=True)
+def saida(comando: Sequence[str], ambiente: dict[str, str] | None = None) -> str:
+    """O que o comando escreveu, rodando na raiz do projeto."""
+    r = subprocess.run(comando, cwd=configuracao.RAIZ, env=ambiente, capture_output=True, text=True,
+                       start_new_session=True)
     if r.returncode != 0:
         raise TesteInterrompido(f"Falhou: {' '.join(comando)}\n{r.stderr.strip()}\n"
                                 "Se faltar imagem, rode ./exp construir.")
@@ -349,31 +354,32 @@ def _saida(comando: Sequence[str], ambiente: dict[str, str] | None = None) -> st
 
 def _partidas_dos_conteineres(projeto: str) -> dict[str, str]:
     """Quem e e desde quando roda cada conteiner. Se mudar durante o teste, ele reiniciou (VAL12)."""
-    return {parte: _saida(["docker", "inspect", "-f", "{{.Id}} {{.State.StartedAt}}",
-                           *ids_dos_conteineres(projeto, parte)]) for parte in SEMPRE_NO_AR}
+    return {parte: saida(["docker", "inspect", "-f", "{{.Id}} {{.State.StartedAt}}",
+                          *ids_dos_conteineres(projeto, parte)]) for parte in SEMPRE_NO_AR}
 
 
 def derrubar(config: dict[str, Any], projeto: str = PROJETO) -> None:
     """Remove os conteineres e libera as portas. Os dados do banco, em memoria, se perdem."""
     # O k6 de um programa que morreu continua vivo, e o `down` nao remove conteiner criado por `run`.
-    k6 = _saida(["docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={projeto}",
-                 "--filter", f"label=com.docker.compose.service={GERADOR}"]).split()
+    k6 = saida(["docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={projeto}",
+                "--filter", f"label=com.docker.compose.service={GERADOR}"]).split()
     if k6:
-        _saida(["docker", "rm", "-f", *k6])
+        saida(["docker", "rm", "-f", *k6])
     _compose(config, projeto, ["down"])
+
+
+def imagens_construidas(config: dict[str, Any]) -> dict[str, str]:
+    """O ID das quatro imagens que o compose.yml pede. Nao precisa de conteiner (REQ-F03)."""
+    servicos = json.loads(_compose(config, PROJETO, ["--profile", GERADOR, "config", "--format", "json"]))["services"]
+    return {parte: saida(["docker", "image", "inspect", "-f", "{{.Id}}", servicos[parte]["image"]]).strip()
+            for parte in ("gateway", "adquirente", GERADOR, "postgres")}
 
 
 def _imagens(config: dict[str, Any], projeto: str) -> dict[str, str]:
     """O ID de cada imagem em uso. B, C e banco: a do conteiner. k6: a do compose.yml, porque ele ainda nao subiu."""
-    servicos = json.loads(_compose(config, projeto, ["--profile", GERADOR, "config", "--format", "json"]))["services"]
-    imagens = {}
-    for parte in ("gateway", "adquirente", GERADOR, "postgres"):
-        if parte == GERADOR:
-            comando = ["docker", "image", "inspect", "-f", "{{.Id}}", servicos[parte]["image"]]
-        else:
-            comando = ["docker", "inspect", "-f", "{{.Image}}", *ids_dos_conteineres(projeto, parte)]
-        imagens[parte] = _saida(comando).strip()
-    return imagens
+    em_uso = {parte: saida(["docker", "inspect", "-f", "{{.Image}}", *ids_dos_conteineres(projeto, parte)]).strip()
+              for parte in SEMPRE_NO_AR}
+    return imagens_construidas(config) | em_uso
 
 
 @contextlib.contextmanager

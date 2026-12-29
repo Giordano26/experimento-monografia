@@ -10,6 +10,7 @@ from typing import Any
 import yaml
 
 RAIZ = Path(__file__).resolve().parent.parent
+CAMPANHAS = RAIZ / "campanha"
 
 TECNICAS = {"adm": "admissao", "blk": "bulkhead", "cb": "circuit-breaker", "rt": "retry"}  # sigla: profile (SPEC 5.2)
 CENARIOS_DA_MATRIZ = ["S0", "SA1", "SA2", "SC1", "SC2", "SC3", "SC4"]
@@ -69,6 +70,10 @@ def carregar(arquivo: Path = RAIZ / "config.yml") -> dict[str, Any]:
     for nome in COMPLEMENTARES:
         combinacao(config, nome)
     return config
+
+
+def pasta_da_campanha(config: dict[str, Any]) -> Path:
+    return CAMPANHAS / config["campanha"]
 
 
 def _conferir_chaves(lido: Any, esperado: dict[str, Any], caminho: str) -> list[str]:
