@@ -6,7 +6,7 @@ import pytest
 
 import sintetico
 from analise import metricas
-from experimento import validade
+from experimento import chegadas, validade
 from sintetico import CONFIG, MS, S, T0
 
 TODOS = [f"VAL{i:02d}" for i in range(1, 15)]
@@ -321,3 +321,31 @@ def test_arquivo_sem_linhas_reprova_e_nao_quebra(s0):
     for nome in ("a_pagamentos", "b_amostras", "c_amostras", "recursos"):
         s0[0][nome] = s0[0][nome].iloc[:0]
     assert {"VAL01", "VAL02", "VAL03", "VAL08", "VAL10", "VAL11", "VAL12", "VAL13", "VAL14"} <= set(reprovados(s0))
+
+
+# --- sem B (REQ-P05) ---
+
+def reprovados_em_c(teste) -> list[str]:
+    dados, manifesto = teste
+    manifesto["relogio"].pop("desalinhamentoMs", None)
+    trechos = chegadas.trechos_do_cenario(CONFIG, "S0", manifesto["xReqS"])
+    v = validade.julgar_em_c(dados, manifesto, CONFIG, trechos)
+    assert list(v["criterios"]) == ["VAL01", "VAL02", "VAL11", "VAL12", "VAL13"]
+    return [nome for nome, c in v["criterios"].items() if not c["ok"]]
+
+
+def test_req_p05_nos_passos_sem_b_so_valem_os_criterios_da_spec(s0):
+    assert reprovados_em_c(s0) == []
+
+
+def test_req_p05_sem_b_o_salto_do_relogio_ainda_reprova(s0):
+    recursos = s0[0]["recursos"]
+    recursos.loc[recursos["t_ns"] >= T0 + 60 * S, "deslocamento_ns"] += 120 * MS
+    assert reprovados_em_c(s0) == ["VAL11"]
+
+
+def test_req_p05_sem_b_envio_que_falta_e_atraso_reprovam(s0):
+    dados, _ = s0
+    dados["a_pagamentos"] = dados["a_pagamentos"].drop(index=3)
+    dados["a_pagamentos"]["enviado_ns"] += 60 * MS
+    assert reprovados_em_c(s0) == ["VAL01", "VAL02"]

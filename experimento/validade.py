@@ -1,6 +1,7 @@
 """Diz se um teste vale (SPEC 8.6). Nunca olha y nem r: teste nao e refeito porque o resultado pareceu estranho."""
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -22,6 +23,7 @@ class _Teste:
     carga: Janela   # do comeco do aquecimento ao fim da carga
     coorte: Janela  # a janela medida
     fim_do_aquecimento: Janela
+    com_b: bool = True
 
 
 def julgar(dados: dict[str, pd.DataFrame], manifesto: dict[str, Any], config: dict[str, Any],
@@ -34,11 +36,25 @@ def julgar(dados: dict[str, pd.DataFrame], manifesto: dict[str, Any], config: di
                carga=janela_ns(t0_ns, trechos[0][0], trechos[-1][1]),
                coorte=janela_ns(t0_ns, *config["cenarios"][manifesto["cenario"]]["coorte"]),
                fim_do_aquecimento=janela_ns(t0_ns, -janela_val03_s, 0))
+    return _aplicar(CRITERIOS, t) | {"alertas": _alertas(t)}
+
+
+def julgar_em_c(dados: dict[str, pd.DataFrame], manifesto: dict[str, Any], config: dict[str, Any],
+                trechos: list[chegadas.Trecho]) -> dict[str, Any]:
+    """O mesmo, para o k6 direto em C, sem B (REQ-P05). O ultimo trecho e a janela medida."""
+    t0_ns = manifesto["t0Ns"]
+    inicio, fim, _ = trechos[-1]
+    t = _Teste(dados, manifesto, config, trechos, carga=janela_ns(t0_ns, trechos[0][0], fim),
+               coorte=janela_ns(t0_ns, inicio, fim), fim_do_aquecimento=janela_ns(t0_ns, 0, 0), com_b=False)
+    return _aplicar(CRITERIOS_EM_C, t) | {"alertas": []}
+
+
+def _aplicar(criterios_: tuple[Callable[[_Teste], Resposta], ...], t: _Teste) -> dict[str, Any]:
     julgados = {}
-    for criterio in CRITERIOS:
+    for criterio in criterios_:
         ok, valor = criterio(t)
         julgados[criterio.__name__.strip("_").upper()] = {"ok": bool(ok), "valor": _para_json(valor)}
-    return {"valido": all(c["ok"] for c in julgados.values()), "criterios": julgados, "alertas": _alertas(t)}
+    return {"valido": all(c["ok"] for c in julgados.values()), "criterios": julgados}
 
 
 def _para_json(valor: Any) -> Any:
@@ -170,9 +186,11 @@ def _val11(t: _Teste) -> Resposta:
     deslocamento = recursos["deslocamento_ns"]
     amplitude_ms = float((deslocamento.max() - deslocamento.min()) / MS)
     lacuna_s = float(recursos["t_ns"].diff().max() / S)
+    ok = amplitude_ms <= criterios.VAL11_RELOGIO_MAX_MS and lacuna_s <= criterios.VAL11_LACUNA_MAX_S
+    if not t.com_b:
+        return ok, {"amplitudeMs": amplitude_ms, "maiorLacunaS": lacuna_s}
     desalinhamento_ms = t.manifesto["relogio"]["desalinhamentoMs"]
-    ok = (amplitude_ms <= criterios.VAL11_RELOGIO_MAX_MS and lacuna_s <= criterios.VAL11_LACUNA_MAX_S
-          and desalinhamento_ms is not None and abs(desalinhamento_ms) <= criterios.VAL11_RELOGIO_MAX_MS)
+    ok = (ok and desalinhamento_ms is not None and abs(desalinhamento_ms) <= criterios.VAL11_RELOGIO_MAX_MS)
     return ok, {"amplitudeMs": amplitude_ms, "desalinhamentoMs": desalinhamento_ms, "maiorLacunaS": lacuna_s}
 
 
@@ -208,6 +226,7 @@ def _val14(t: _Teste) -> Resposta:
 
 CRITERIOS = (_val01, _val02, _val03, _val04, _val05, _val06, _val07, _val08, _val09, _val10, _val11, _val12, _val13,
              _val14)
+CRITERIOS_EM_C = (_val01, _val02, _val11, _val12, _val13)
 
 
 def _alertas(t: _Teste) -> list[str]:

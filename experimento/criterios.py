@@ -32,6 +32,25 @@ CONFERENCIA_RITMO_MAX = 0.001  # o defeito do WSL dava 0,083. A SPEC nao fixa (d
 RELATORIO_MEMORIA_MAX_PCT = 85
 RELATORIO_INVALIDOS_AVISO = 2  # na mesma combinacao e cenario (REQ-E14)
 
+# SPEC 11.1: preparacao
+PREPARACAO_GERADOR_MULTIPLO = 2.0  # passo 2; em x nominal, porque o x ainda nao foi medido
+PREPARACAO_GERADOR_S = 60
+PREPARACAO_X_MULTIPLO = 1.4  # passo 3
+PREPARACAO_X_AQUECIMENTO_S = 15
+PREPARACAO_X_S = 60
+PREPARACAO_COMBINACOES = ("base", "adm+blk+cb+rt")  # passo 4
+PREPARACAO_GRUPOS = (("blk", "SA1"), ("blk+rt", "SC4"))  # passo 5
+PREPARACAO_REPETICOES = 3  # passos 3 e 5
+PREPARACAO_TENTATIVAS = 2  # por teste: a primeira e uma refacao (REQ-P05)
+PREPARACAO_VIGIA_ESPERA_S = 5  # para o Docker acabar de matar tudo. A SPEC nao fixa (docs/decisoes.md, fase 12)
+
+# SPEC 11.2: relatorio da preparacao
+RELATORIO_CPU_B_SA1_MAX_PCT = 70
+RELATORIO_Y_DIFERENCA = 0.10
+Y_PREVISTO = {  # [SIM]
+    "base": {"S0": 1.00, "SA1": 0.02, "SA2": 0.33, "SC1": 0.00, "SC2": 1.00, "SC3": 0.90, "SC4": 0.60},
+    "adm+blk+cb+rt": {"S0": 1.00, "SA1": 0.67, "SA2": 0.90, "SC1": 0.26, "SC2": 0.25, "SC3": 1.00, "SC4": 0.05}}
+
 # SPEC 9.2: metricas
 POOL_CHEIO_THREADS = 190
 RECUPERACAO_GRUPO_S = 5

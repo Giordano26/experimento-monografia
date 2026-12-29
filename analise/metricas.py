@@ -1,5 +1,6 @@
 """Metricas de um teste (SPEC 9.1 e 9.2), a partir dos arquivos dele. Nao decide nada."""
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -13,15 +14,16 @@ MS = 1_000_000
 S = 1_000_000_000
 ARQUIVOS = ("a_pagamentos", "a_consultas", "b_requisicoes", "b_amostras", "b_banco", "c_chamadas", "c_amostras",
             "recursos")
+ARQUIVOS_EM_C = ("a_pagamentos", "a_consultas", "c_chamadas", "c_amostras", "recursos")  # sem B
 TEXTOS = ("id_pagamento", "codigo", "cobrado")  # vazio e "", e nao "faltando"
 
 Janela = tuple[int, int]  # inicio e fim, em ns, no relogio monotonico; o fim fica de fora
 
 
-def ler_teste(pasta: Path) -> dict[str, pd.DataFrame]:
-    """Os 8 arquivos da SPEC 7.4, pelo nome."""
+def ler_teste(pasta: Path, arquivos: Sequence[str] = ARQUIVOS) -> dict[str, pd.DataFrame]:
+    """Os arquivos da SPEC 7.4, pelo nome."""
     dados = {}
-    for nome in ARQUIVOS:
+    for nome in arquivos:
         tabela = pd.read_csv(pasta / f"{nome}.csv.gz", dtype=dict.fromkeys(TEXTOS, str))
         dados[nome] = tabela.fillna({coluna: "" for coluna in TEXTOS if coluna in tabela})
     return dados
@@ -115,3 +117,19 @@ def calcular(dados: dict[str, pd.DataFrame], manifesto: dict[str, Any], config: 
         volta = janela_ns(t0_ns, cenario["recuperacao_de"], cenario["fases"][-1][1])
         metricas["tempo_de_recuperacao_s"] = tempo_de_recuperacao_s(dados["a_pagamentos"], volta, slo_ms)
     return metricas
+
+
+def calcular_em_c(dados: dict[str, pd.DataFrame], janela: Janela) -> dict[str, Any]:
+    """O que se tira do k6 direto em C, sem B (SPEC 11.1, passos 2 e 3)."""
+    a, chamadas, recursos = dados["a_pagamentos"], dados["c_chamadas"], dados["recursos"]
+    da_janela = na_janela(a, janela)
+    atraso_ms = (da_janela["enviado_ns"] - da_janela["planejado_ns"]) / MS
+    concluidas = na_janela(chamadas, janela, "fim_ns")
+    return {
+        "envios": len(a) + len(dados["a_consultas"]),
+        "atraso_p50_ms": float(atraso_ms.quantile(0.50)),
+        "atraso_p99_ms": float(atraso_ms.quantile(0.99)),
+        "atraso_max_ms": float(atraso_ms.max()),
+        "conclusoes_por_s": len(concluidas) / ((janela[1] - janela[0]) / S),
+        "cpu_pct": na_janela(recursos, janela, "t_ns").groupby("processo")["cpu_pct_da_cota"].mean().to_dict(),
+        "memoria_max_mb": recursos.groupby("processo")["memoria_mb"].max().to_dict()}

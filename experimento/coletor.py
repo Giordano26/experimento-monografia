@@ -3,6 +3,7 @@
 import subprocess
 import threading
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -39,12 +40,13 @@ def ids_dos_conteineres(projeto: str, parte: str) -> list[str]:
 class Coletor:
     """Usar com `with`: le os cgroups em uma thread propria, do inicio ao fim do bloco."""
 
-    def __init__(self, config: dict[str, Any], projeto: str) -> None:
+    def __init__(self, config: dict[str, Any], projeto: str, no_ar: Sequence[str] = SEMPRE_NO_AR) -> None:
+        """no_ar: as partes que ja estao rodando e ficam ate o fim."""
         self.linhas: list[dict] = []
         self.deslocamentos: list[int] = []
         self.sem_memoria: set[str] = set()  # partes em que o Linux matou um processo por falta de memoria (VAL12)
-        self._projeto = projeto
-        self._nucleos = {parte: len(cpus(config["recursos"][parte]["cpus"])) for parte in (*SEMPRE_NO_AR, GERADOR)}
+        self._projeto, self._no_ar = projeto, no_ar
+        self._nucleos = {parte: len(cpus(config["recursos"][parte]["cpus"])) for parte in (*no_ar, GERADOR)}
         self._pastas: dict[str, Path] = {}
         self._anterior: dict[str, tuple[int, int]] = {}  # t_ns e uso acumulado, em us
         self._erro: Exception | None = None
@@ -52,7 +54,7 @@ class Coletor:
         self._thread = threading.Thread(target=self._repetir, name="coletor", daemon=True)
 
     def __enter__(self) -> "Coletor":
-        for parte in SEMPRE_NO_AR:
+        for parte in self._no_ar:
             if not self._achar(parte):
                 raise RuntimeError(f"O conteiner {parte} nao esta no ar, ou o cgroup dele nao foi achado.")
         self._thread.start()

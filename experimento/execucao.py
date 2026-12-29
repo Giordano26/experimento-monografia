@@ -28,10 +28,13 @@ ARQUIVO_K6 = "k6.csv"  # o mesmo nome esta no comando do gerador, no compose.yml
 
 URL_PAGAMENTO = "http://127.0.0.1:18080/pagamentos"  # portas de REQ-I02
 URL_CONSULTA = f"{URL_PAGAMENTO}/consulta-fixa"
+URL_COBRANCA = "http://127.0.0.1:18081/cobrancas"
+URL_SAUDE_C = "http://127.0.0.1:18083/saude"
 ADMIN_B, ADMIN_C = 18082, 18083
 EM_ANDAMENTO_EM_B = ("emAndamento", "threadsOcupadas", "filaTomcat")
 EM_ANDAMENTO_EM_C = ("emAtendimento", "naFila", "aguardandoRede")
 
+SUBIR = ("up", "-d", "--no-build", "--pull", "never")
 LIMITE_TECNICO_S = 60  # para subir um servico, para o k6 sair e para cada chamada de administracao
 S = 1_000_000_000
 
@@ -60,6 +63,17 @@ class Teste:
         return configuracao.id_teste(self.uso, self.combinacao, self.cenario)
 
 
+@dataclass(frozen=True)
+class TesteEmC:
+    """k6 direto em C, sem B: so na preparacao (SPEC 11.1, passos 2 e 3)."""
+    id: str
+    n: str  # o n das sementes (REQ-G05)
+    trechos: tuple[chegadas.Trecho, ...]  # o ultimo e a janela medida
+    consultas_por_s: float
+    drenando: bool  # C responde em 1 ms: o teste e do gerador, e os registros sao descartados (SPEC 8.4)
+    tentativa: int = 1
+
+
 def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projeto: str = PROJETO,
              janela_val03_s: float = criterios.VAL03_JANELA_S, hash_configuracao: str = "") -> dict[str, Any]:
     """Roda o teste, grava os 8 arquivos, julga, grava o manifesto em `pasta` e o devolve."""
@@ -82,7 +96,7 @@ def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projet
         conferir_config(config_b, esperada)
         estado_inicial = {"b": _ler(ADMIN_B, "/estado"), "c": _ler(ADMIN_C, "/estado")}
         imagens = _imagens(config, projeto)
-        partidas = _partidas_dos_conteineres(projeto)
+        partidas = _partidas_dos_conteineres(projeto, SEMPRE_NO_AR)
 
         # 3. Agenda de C e partida do k6
         trechos = chegadas.trechos_do_cenario(config, teste.cenario, x)
@@ -105,7 +119,7 @@ def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projet
             _esperar_parados(tempos["drenagem_max"])
             fim_drenagem_ns = time.monotonic_ns()
         coletor.conferir()
-        partidas_no_fim = _partidas_dos_conteineres(projeto)
+        partidas_no_fim = _partidas_dos_conteineres(projeto, SEMPRE_NO_AR)
 
         # 6. Exportacao
         relogio = chegadas.resumir_relogio(coletor.deslocamentos)
@@ -141,9 +155,7 @@ def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projet
         "reiniciouB": teste.reinicia, "posicaoNaCombinacao": teste.posicao_na_combinacao,
         "testeAnterior": teste.teste_anterior,
         "estadoInicial": estado_inicial,
-        "conteineres": {
-            "reiniciaram": [parte for parte in SEMPRE_NO_AR if partidas[parte] != partidas_no_fim[parte]],
-            "semMemoria": sorted(coletor.sem_memoria)},
+        "conteineres": _estado_dos_conteineres(partidas, partidas_no_fim, coletor),
         "relogio": relogio,
         "duracaoS": {
             "zeragem": round(inicio_da_carga_ns / S - inicio, 3),
@@ -155,8 +167,71 @@ def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projet
     manifesto["validade"] = validade.julgar(dados, manifesto, config, janela_val03_s)
     manifesto["invariantes"] = reconciliacao.invariantes(dados["a_pagamentos"], dados["c_chamadas"])
     manifesto["duracaoS"]["exportacao"] = round((time.monotonic_ns() - fim_drenagem_ns) / S, 3)
-    (pasta / "manifesto.json").write_text(json.dumps(manifesto, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    _gravar_manifesto(pasta, manifesto)
     return manifesto
+
+
+def executar_em_c(teste: TesteEmC, config: dict[str, Any], pasta: Path, projeto: str = PROJETO) -> dict[str, Any]:
+    """Roda o teste, julga e grava o manifesto, com as medidas, em `pasta`. As consultas vao a GET /saude de C."""
+    tempos, trechos = config["tempos_s"], list(teste.trechos)
+    config = config | {"gerador": config["gerador"] | {"consultas_por_s": teste.consultas_por_s}}
+    sementes = {fluxo: chegadas.semente(config["semente"], fluxo, teste.n)
+                for fluxo in ("pagamentos", "consultas", "tempoC", "falhaC")}
+    lista = chegadas.gerar_lista(trechos, teste.consultas_por_s, sementes["pagamentos"], sementes["consultas"])
+    prefixo = chegadas.prefixo(teste.id, teste.tentativa)
+    so_c = ("adquirente",)
+    with _nas_cpus_do_orquestrador(config):
+        _subir_c(config, projeto)
+        _esperar_parados(tempos["drenagem_max"], com_b=False)
+        _admin(ADMIN_C, "POST", "/zerar")
+        partidas = _partidas_dos_conteineres(projeto, so_c)
+        preparo_s = tempos["preparo_partida"] - tempos["aquecimento"] - trechos[0][0]
+        with Coletor(config, projeto, so_c) as coletor:
+            with _k6(config, pasta, lista, chegadas.usuarios_virtuais(config, trechos), prefixo, preparo_s, projeto,
+                     URL_COBRANCA, URL_SAUDE_C) as k6:
+                _admin(ADMIN_C, "POST", "/agenda", {
+                    "sementeTempo": sementes["tempoC"], "sementeFalha": sementes["falhaC"], "trechos": []})
+                if teste.drenando:
+                    _acelerar_c()
+                fim_da_carga_ns = k6.t0_ns + round((trechos[-1][1] + tempos["espera_desistencia"]) * S)
+                linhas = _esperar_fim_da_carga(k6, fim_da_carga_ns)
+            _acelerar_c()
+            _esperar_parados(tempos["drenagem_max"], com_b=False)
+        coletor.conferir()
+        partidas_no_fim = _partidas_dos_conteineres(projeto, so_c)
+
+        relogio = chegadas.resumir_relogio(coletor.deslocamentos)
+        pagamentos, consultas = chegadas.converter_saida(
+            linhas, lista, trechos, prefixo, config["gerador"]["desistencia_ms"], relogio["deslocamentoNs"])
+        chegadas.gravar_csv(pasta / "a_pagamentos.csv.gz", chegadas.COLUNAS_PAGAMENTOS, pagamentos)
+        chegadas.gravar_csv(pasta / "a_consultas.csv.gz", chegadas.COLUNAS_CONSULTAS, consultas)
+        _exportar(ADMIN_C, "chamadas", pasta / "c_chamadas.csv.gz")
+        _exportar(ADMIN_C, "amostras", pasta / "c_amostras.csv.gz")
+        chegadas.gravar_csv(pasta / "recursos.csv.gz", COLUNAS_RECURSOS, coletor.linhas)
+
+    manifesto = {
+        "idTeste": teste.id, "tentativa": teste.tentativa, "sementes": sementes,
+        "trechos": [list(trecho) for trecho in trechos],
+        "t0Ns": k6.t0_ns,
+        "relogioParede": datetime.fromtimestamp((k6.t0_ns + relogio["deslocamentoNs"]) / S).astimezone()
+                                 .isoformat(timespec="seconds"),
+        "commit": saida(["git", "rev-parse", "HEAD"]).strip(),
+        "imagens": imagens_construidas(config),
+        "conteineres": _estado_dos_conteineres(partidas, partidas_no_fim, coletor),
+        "relogio": relogio}
+    dados = metricas.ler_teste(pasta, metricas.ARQUIVOS_EM_C)
+    manifesto["validade"] = validade.julgar_em_c(dados, manifesto, config, trechos)
+    manifesto["invariantes"] = reconciliacao.invariantes(dados["a_pagamentos"], dados["c_chamadas"])
+    manifesto["medidas"] = metricas.calcular_em_c(dados, metricas.janela_ns(k6.t0_ns, *trechos[-1][:2]))
+    if teste.drenando:
+        for arquivo in pasta.glob("*.csv.gz"):
+            arquivo.unlink()
+    _gravar_manifesto(pasta, manifesto)
+    return manifesto
+
+
+def _gravar_manifesto(pasta: Path, manifesto: dict[str, Any]) -> None:
+    (pasta / "manifesto.json").write_text(json.dumps(manifesto, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def conferir_config(efetiva: dict[str, Any], esperada: dict[str, Any]) -> None:
@@ -188,12 +263,12 @@ class _K6:
 
 @contextlib.contextmanager
 def _k6(config: dict[str, Any], pasta: Path, lista: chegadas.Lista, vus: int, prefixo: str, preparo_s: float,
-        projeto: str) -> Iterator[_K6]:
+        projeto: str, url_pagamento: str = URL_PAGAMENTO, url_consulta: str = URL_CONSULTA) -> Iterator[_K6]:
     """Escolhe o instante 0 e parte o k6. Na saida, apaga a lista e o arquivo bruto (SPEC 7.4)."""
     with tempfile.TemporaryDirectory(dir=pasta, prefix="k6-") as temporaria:
         chegadas.gravar_lista(lista, Path(temporaria) / ARQUIVO_CHEGADAS)
         t0_ns = time.monotonic_ns() + round(preparo_s * S)
-        processo = iniciar_k6(config, Path(temporaria), t0_ns, vus, prefixo, URL_PAGAMENTO, URL_CONSULTA, projeto)
+        processo = iniciar_k6(config, Path(temporaria), t0_ns, vus, prefixo, url_pagamento, url_consulta, projeto)
         try:
             yield _K6(t0_ns, processo, Path(temporaria) / ARQUIVO_K6)
         finally:
@@ -248,12 +323,16 @@ def _esperar_fim_da_carga(k6: _K6, fim_ns: int) -> list[str]:
 
 def _recriar_b(config: dict[str, Any], profiles: Sequence[str], projeto: str) -> None:
     """Sobe banco e C, se faltarem, e cria um conteiner novo de B com estes profiles."""
-    subir = ["up", "-d", "--no-build", "--pull", "never"]
-    _compose(config, projeto, [*subir, "postgres", "adquirente"])
+    _compose(config, projeto, [*SUBIR, "postgres", "adquirente"])
     _esperar(lambda: _banco_no_ar(projeto), "o PostgreSQL subir")
     _esperar(lambda: _no_ar(ADMIN_C), "C subir")
-    _compose(config, projeto, [*subir, "--force-recreate", "gateway"], profiles)
+    _compose(config, projeto, [*SUBIR, "--force-recreate", "gateway"], profiles)
     _esperar(lambda: _no_ar(ADMIN_B), "B subir")
+
+
+def _subir_c(config: dict[str, Any], projeto: str) -> None:
+    _compose(config, projeto, [*SUBIR, "adquirente"])
+    _esperar(lambda: _no_ar(ADMIN_C), "C subir")
 
 
 def _aquecer_jvm(config: dict[str, Any], pasta: Path, projeto: str) -> None:
@@ -280,13 +359,14 @@ def _acelerar_c() -> None:
     _admin(ADMIN_C, "POST", "/drenar")
 
 
-def _esperar_parados(limite_s: float) -> None:
+def _esperar_parados(limite_s: float, com_b: bool = True) -> None:
     """Espera B e C ficarem sem nada em andamento. Passado o limite, volta assim mesmo: VAL07 julga."""
     fim = time.monotonic() + limite_s
     seguidas = 0
     while seguidas < 2 and time.monotonic() < fim:  # duas: B pode chamar C de novo entre uma leitura e outra
-        b, c = _ler(ADMIN_B, "/estado"), _ler(ADMIN_C, "/estado")
-        parados = not any(b[campo] for campo in EM_ANDAMENTO_EM_B) and not any(c[campo] for campo in EM_ANDAMENTO_EM_C)
+        b, c = _ler(ADMIN_B, "/estado") if com_b else {}, _ler(ADMIN_C, "/estado")
+        parados = (not any(b.get(campo) for campo in EM_ANDAMENTO_EM_B)
+                   and not any(c[campo] for campo in EM_ANDAMENTO_EM_C))
         seguidas = seguidas + 1 if parados else 0
         time.sleep(0.2)
 
@@ -352,10 +432,22 @@ def saida(comando: Sequence[str], ambiente: dict[str, str] | None = None) -> str
     return r.stdout
 
 
-def _partidas_dos_conteineres(projeto: str) -> dict[str, str]:
+def _partidas_dos_conteineres(projeto: str, partes: Sequence[str]) -> dict[str, str]:
     """Quem e e desde quando roda cada conteiner. Se mudar durante o teste, ele reiniciou (VAL12)."""
     return {parte: saida(["docker", "inspect", "-f", "{{.Id}} {{.State.StartedAt}}",
-                          *ids_dos_conteineres(projeto, parte)]) for parte in SEMPRE_NO_AR}
+                          *ids_dos_conteineres(projeto, parte)]) for parte in partes}
+
+
+def _estado_dos_conteineres(antes: dict[str, str], depois: dict[str, str], coletor: Coletor) -> dict[str, list[str]]:
+    return {"reiniciaram": [parte for parte in antes if antes[parte] != depois[parte]],
+            "semMemoria": sorted(coletor.sem_memoria)}
+
+
+def matar_sem_esperar(projeto: str = PROJETO) -> None:
+    """Como uma queda de luz: mata os conteineres e nao espera (REQ-P04). O docker segue vivo sem este programa."""
+    ids = saida(["docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={projeto}"]).split()
+    subprocess.Popen(["docker", "kill", *ids], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def derrubar(config: dict[str, Any], projeto: str = PROJETO) -> None:
