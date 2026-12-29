@@ -172,3 +172,29 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **O backup confere todos os hashes, dos dois lados, a cada vez.** Teste já gravado (`testes/`) que esteja diferente da cópia não é sobrescrito: um dos dois estragou, e a cópia pode ser o único bom. Os outros arquivos, como o diário, são atualizados. `em_andamento/` não é copiado. A linha do diário sobre o backup só vai na cópia seguinte.
 - **Com uma bateria rodando, `status` só lê nomes de arquivos.** Motivo: conferir os hashes disputaria CPU e disco com o teste em andamento.
 - **Falta para a fase 11:** a conferência do início da noite e a referência final entram em `noite.rodar`.
+
+## 29/12/2026: fase 11
+
+- **`experimento/maquina.py`** não está na lista de módulos da SPEC 13. Ele lê o computador. `conferencia.py` decide se a noite pode começar, e `relatorio.py` escreve o relatório. `scripts/windows.ps1` faz as leituras do Windows e não altera nada.
+- **Item ilegível conta como falha,** com a instrução de como conferir à mão. Conferir à mão não libera a bateria: a SPEC 11.3 não dá opção para ignorar.
+- **Itens que a SPEC só cita pelo nome, e como foram lidos:**
+  - *Tomada e suspensão:* energia ligada, e suspensão e hibernação em "nunca" na tomada (`powercfg.exe`). O programa lê os números, e não o texto, que muda com a língua do Windows.
+  - *Reinício pendente:* as duas chaves do registro que o Windows Update e a manutenção de componentes criam. `PendingFileRenameOperations` ficou de fora, porque programas comuns a preenchem sem exigir reinício.
+  - *Disco:* o dos dados e o do backup, com 20 GB cada. Motivo: o disco do WSL é um arquivo que cresce, em geral dentro do C:, e o espaço livre que ele mostra não é o real.
+  - *Memória:* a livre no Windows e a disponível no WSL, que tem de cobrir a soma dos limites dos contêineres. O swap tem de ser 0 (SPEC 3.4).
+  - *CPU ociosa:* média de 10 s no WSL e no Windows. Um não vê o uso do outro.
+  - *Contêineres:* o Docker responde e nenhum contêiner está rodando, nem de outro projeto. Na noite, os do experimento são removidos antes de conferir.
+  - *Relógio:* acerto de hora do Ubuntu desligado, ritmo certo e salto de até 50 ms em 10 s. O ritmo compara dois relógios do Linux, `MONOTONIC` e `MONOTONIC_RAW`. O limite de 0,1% (`CONFERENCIA_RITMO_MAX`) é decisão desta fase; o defeito da fase 2 dava 8,3%.
+- **`./exp verificar` não confere hash nem imagens,** porque roda antes de `construir` e de `preparar`. A conferência da noite confere o hash, que cobre as imagens. O resultado bom de `verificar` é "MAQUINA PRONTA", e não "PODE RODAR", que só a bateria diz.
+- **A conferência roda depois da confirmação** e conta no limite de horas. Se a bateria já terminou, não há conferência. NÃO RODE conta como "ter sido chamada" (REQ-E09).
+- **"Retomar no meio da noite" vale só para a mesma bateria** e só depois de uma conferência completa aprovada, com menos de 3 h. O passo 1 roda sempre.
+- **A referência do fim roda se a bateria terminou ou parou no limite.** Não roda em pausa, aborto, inválidos seguidos, queda ou defeito. Fora da faixa, só avisa. Se cair ou for abortada, o fim da bateria não muda.
+- **Pasta das referências:** `conferencias/<data-hora>.<idTeste>-<vez>/`, com `CONCLUIDO.json` e hashes, como os outros testes. O backup não sobrescreve cópia diferente. Na bateria extra, o uso é `ref-bextra-ini`.
+- **Violação de invariante em teste de referência bloqueia todas as baterias,** como em qualquer outro (REQ-M04).
+- **O que a fase 12 tem de gravar em `calibracao.json`,** além da lista da fase 10: `referencias`, com `latencia_p50_ms` (`base` em S0) e `vazao_util` (`blk` em SA1).
+- **O y da referência nunca aparece em número,** nem na tela nem no relatório. Se reprovar, a mensagem diz só que menos de 99% deram certo. O p50 e a vazão útil das referências aparecem, porque a SPEC 11.4 pede.
+- **O relatório tem uma seção a mais, "Interrupções",** com as quedas por combinação e cenário (pedida na fase 9).
+- **O aviso de REQ-E14 soma a campanha até agora,** e não só a noite. Motivo: um inválido por noite na mesma célula também enviesaria.
+- **CPU no relatório:** a maior média na janela entre os testes, como em VAL13. **Memória:** o maior pico. Entram os testes válidos e os inválidos.
+- **Projeção das próximas baterias:** usa a mesma previsão de REQ-E08 (a maior duração já vista), mais a conferência e a reserva final. Tende a sobrar.
+- **O relatório é gerado depois do backup,** porque mostra o resultado dele. A cópia do relatório só vai no backup seguinte. `./exp relatorio bateria N` o refaz a partir dos dados.

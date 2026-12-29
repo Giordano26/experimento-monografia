@@ -20,6 +20,9 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 - [ ] **Ordem dos testes.** É sorteada por semente fixa, mas equilibrada: nas rodadas 1 a 4, cada combinação passa uma vez por cada quarto da noite, e cada quarto tem cada técnica ligada em metade das combinações. Dentro da combinação, a ordem dos cenários é sorteada. (SPEC 8.4, REQ-G01)
 - [ ] **Configuração travada antes da coleta.** Um hash cobre parâmetros, calibração, plano, código e imagens. As baterias só rodam se ele for igual ao liberado depois da revisão. Se houve nova liberação durante a campanha, informar quantas e o motivo de cada uma (estão no `diario.jsonl`). (REQ-F03, REQ-X01, REQ-X03; `decisoes.md`, fase 10)
 - [ ] **Pausas e abortos pelo autor.** O autor pode parar a bateria entre dois testes, ou abortar um teste, que é refeito do zero sem gastar tentativa. Informar quantas vezes houve. O programa não mostra resultado durante a noite, então a decisão não se apoia nele. (REQ-E10; SPEC 11.4; `decisoes.md`, fase 10)
+- [ ] **Conferência da máquina no início de cada noite.** A bateria só começa se energia, disco, memória, CPU ociosa, rede, relógio e hash estiverem certos, e se dois testes de referência ficarem perto dos valores da preparação (p50 a ±15%, vazão útil a ±5%). Ao retomar a mesma bateria em menos de 3 h, só a máquina é conferida. Informar quantas vezes o resultado foi NÃO RODE. (SPEC 11.3; `decisoes.md`, fase 11)
+- [ ] **A conferência olha o y de um teste de referência.** `base` em S0 tem de dar y ≥ 0,99 antes da bateria. Isso confere a máquina saudável. Não escolhe nem descarta teste da campanha. (SPEC 11.3)
+- [ ] **O autor não viu resultado durante a coleta.** O relatório de cada noite só mostra funcionamento: não traz y nem r por combinação. (SPEC 11.4)
 
 ## Métricas e análise
 
@@ -46,4 +49,6 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 ## Depende dos dados
 
 - [ ] **Se H12 se confirmar:** a frase da seção 1.3 da monografia, "depende de onde ela está", fica incompleta. O autor decide. (SPEC 1.1)
+- [ ] **Se a referência do fim da noite sair da faixa:** dizer em quais noites a máquina mudou. Os testes daquela noite continuam válidos. A referência só roda se a bateria terminar ou parar no limite. (SPEC 11.3; `decisoes.md`, fase 11)
+- [ ] **Se houver dois ou mais inválidos na mesma combinação e cenário:** listar. Descartar pode ter enviesado. (REQ-E14)
 - [ ] **Se o y das referências diferir mais que δ entre noites:** relatar como ameaça à validade. (REQ-N07)
