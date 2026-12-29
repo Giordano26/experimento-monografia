@@ -38,7 +38,7 @@ def _copiar(origem: Path, destino: Path) -> tuple[int, int, list[str]]:
         try:
             certo = _sha256(arquivo)
             if not copia.exists() or _sha256(copia) != certo:
-                if copia.exists() and relativo.parts[0] == "testes":
+                if copia.exists() and relativo.parts[0] in ("testes", "conferencias"):
                     # Teste gravado nao muda: um dos dois estragou, e a copia pode ser o unico bom.
                     falhas.append(f"{relativo}: diferente da copia que ja existe. Nao mexi em nenhum dos dois.")
                     continue

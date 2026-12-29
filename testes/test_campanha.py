@@ -42,10 +42,11 @@ def test_req_e03_ordem_de_gravacao(campanha, monkeypatch):
     destino = gravar(campanha)
 
     assert destino == campanha.pasta / "testes" / ID / "tentativa-1"
-    assert set(passos[:4]) == {("fsync", n) for n in (
-        "a_pagamentos.csv.gz", "b_requisicoes.csv.gz", "c_chamadas.csv.gz", "manifesto.json")}
-    assert passos[4:7] == [("fsync", CONCLUIDO), ("fsync", f"{ID}-1"), ("rename", "tentativa-1")]
-    assert ("fsync", ID) in passos[7:]
+    assert set(passos[:5]) == {("fsync", n) for n in (
+        "a_pagamentos.csv.gz", "b_requisicoes.csv.gz", "c_chamadas.csv.gz", "manifesto.json",
+        "recursos.csv.gz")}
+    assert passos[5:8] == [("fsync", CONCLUIDO), ("fsync", f"{ID}-1"), ("rename", "tentativa-1")]
+    assert ("fsync", ID) in passos[8:]
     assert not list((campanha.pasta / "em_andamento").iterdir())
 
 
@@ -56,7 +57,8 @@ def test_req_e02_so_conta_com_concluido_e_hashes_certos(campanha):
     assert tentativa.defeito is None and tentativa.manifesto["idTeste"] == ID
     assert campanha.situacao([tentativa]) is Situacao.VALIDO
     assert set(json.loads((destino / CONCLUIDO).read_text())["sha256"]) == {
-        "a_pagamentos.csv.gz", "b_requisicoes.csv.gz", "c_chamadas.csv.gz", "manifesto.json"}
+        "a_pagamentos.csv.gz", "b_requisicoes.csv.gz", "c_chamadas.csv.gz", "manifesto.json",
+        "recursos.csv.gz"}
 
 
 @pytest.mark.parametrize("estragar, motivo", [

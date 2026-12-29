@@ -40,7 +40,7 @@ def texto(config: dict[str, Any], pasta: Path, ler_projeto: Callable[[], Projeto
     for id_teste, tentativas in lidas.items():
         linhas += [f"ATENCAO: {id_teste}, tentativa {t.numero}, nao conta: {t.defeito}."
                    for t in tentativas if t.defeito]
-    return "\n".join([*linhas, motivo or _proximo_passo(campanha, testes, lidas)])
+    return "\n".join([*linhas, motivo or proximo_passo(campanha, testes, lidas)])
 
 
 def _rodando(campanha: Campanha, quem: str) -> str:
@@ -53,9 +53,11 @@ def _rodando(campanha: Campanha, quem: str) -> str:
             "Proximo passo: espere. Para parar depois do teste atual: ./exp pausar")
 
 
-def _proximo_passo(campanha: Campanha, testes: Sequence[Planejado], lidas: Mapping[str, list[Tentativa]]) -> str:
+def proximo_passo(campanha: Campanha, testes: Sequence[Planejado], lidas: Mapping[str, list[Tentativa]]) -> str:
     violados = [f"{id_teste}, tentativa {t.numero}: {t.violacoes}" for id_teste, ts in lidas.items() for t in ts
                 if t.violacoes]
+    violados += [f"{t.manifesto['idTeste']}, tentativa {t.numero}: {t.violacoes}" for t in campanha.conferencias()
+                 if t.violacoes]
     if violados:
         return ("DEFEITO DE CODIGO. Nenhuma bateria roda.\n" + "\n".join(violados)
                 + "\nProximo passo: pare e mande esta mensagem no chat")

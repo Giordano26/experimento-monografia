@@ -51,18 +51,17 @@ class Campanha:
         self.pasta = pasta
         self._max_refacoes = max_refacoes
         self._em_andamento = pasta / "em_andamento"
+        self._conferencias = pasta / "conferencias"
 
     # --- ler ---
 
     def tentativas(self, id_teste: str) -> list[Tentativa]:
         """Le do disco e confere os hashes (REQ-E02)."""
-        lidas = []
-        for numero in self._numeros(id_teste):
-            pasta = self._pasta_da_tentativa(id_teste, numero)
-            defeito = _defeito(pasta)
-            manifesto = None if defeito else json.loads((pasta / "manifesto.json").read_text(encoding="utf-8"))
-            lidas.append(Tentativa(numero, pasta, defeito, manifesto))
-        return lidas
+        return [_ler(self._pasta_da_tentativa(id_teste, n), n) for n in self._numeros(id_teste)]
+
+    def conferencias(self) -> list[Tentativa]:
+        """Os testes de referencia de todas as noites, do mais antigo ao mais novo (SPEC 11.3)."""
+        return [_ler(p, int(p.name.rpartition("-")[2])) for p in sorted(self._conferencias.glob("*"))]
 
     def situacao(self, tentativas: Sequence[Tentativa]) -> Situacao:
         if any(t.valida for t in tentativas):
@@ -83,12 +82,25 @@ class Campanha:
 
     def abrir(self, id_teste: str) -> tuple[int, Path]:
         """O numero da proxima tentativa e a pasta vazia onde ela e escrita."""
-        numero = max(self._numeros(id_teste), default=0) + 1
+        return self._abrir(id_teste, max(self._numeros(id_teste), default=0) + 1)
+
+    def abrir_conferencia(self, id_teste: str) -> tuple[int, Path]:
+        return self._abrir(id_teste, len(list(self._conferencias.glob(f"*.{id_teste}-*"))) + 1)
+
+    def _abrir(self, id_teste: str, numero: int) -> tuple[int, Path]:
         pasta = self._em_andamento / f"{id_teste}-{numero}"
         pasta.mkdir(parents=True)
         return numero, pasta
 
     def concluir(self, id_teste: str, numero: int) -> Tentativa:
+        return self._concluir(id_teste, numero, self._pasta_da_tentativa(id_teste, numero))
+
+    def concluir_conferencia(self, id_teste: str, numero: int) -> Tentativa:
+        """Vai para conferencias/, com data e hora no nome."""
+        agora = datetime.now().strftime("%Y%m%d-%H%M%S")
+        return self._concluir(id_teste, numero, self._conferencias / f"{agora}.{id_teste}-{numero}")
+
+    def _concluir(self, id_teste: str, numero: int, destino: Path) -> Tentativa:
         """Grava na ordem de REQ-E03: uma queda em qualquer ponto deixa o teste inteiro ou nao feito."""
         origem = self._em_andamento / f"{id_teste}-{numero}"
         for arquivo in origem.iterdir():
@@ -97,12 +109,11 @@ class Campanha:
         (origem / CONCLUIDO).write_text(conteudo, encoding="utf-8")
         _fsync(origem / CONCLUIDO)
         _fsync(origem)
-        destino = self._pasta_da_tentativa(id_teste, numero)
         destino.parent.mkdir(parents=True, exist_ok=True)
         os.rename(origem, destino)
         _fsync(destino.parent)
         _fsync(destino.parent.parent)  # a pasta do teste pode ser nova
-        return self.tentativas(id_teste)[-1]
+        return _ler(destino, numero)
 
     def em_andamento(self) -> list[str]:
         """Pastas de testes que comecaram e nao foram concluidos."""
@@ -156,6 +167,12 @@ class Campanha:
     @property
     def _diario(self) -> Path:
         return self.pasta / "diario.jsonl"
+
+
+def _ler(pasta: Path, numero: int) -> Tentativa:
+    defeito = _defeito(pasta)
+    manifesto = None if defeito else json.loads((pasta / "manifesto.json").read_text(encoding="utf-8"))
+    return Tentativa(numero, pasta, defeito, manifesto)
 
 
 def _defeito(pasta: Path) -> str | None:

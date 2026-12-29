@@ -26,6 +26,12 @@ VAL14_DIFERENCA_MAX_THREADS = 2
 # SPEC 8.5: execucao da bateria. Decisao do autor, porque a SPEC nao fixa (docs/decisoes.md, fase 9)
 QUEDAS_SEGUIDAS_PARA = 3
 
+# SPEC 11.3 e 11.4: conferencia da noite e relatorio da bateria
+CONFERENCIA_VALE_H = 3
+CONFERENCIA_RITMO_MAX = 0.001  # o defeito do WSL dava 0,083. A SPEC nao fixa (docs/decisoes.md, fase 11)
+RELATORIO_MEMORIA_MAX_PCT = 85
+RELATORIO_INVALIDOS_AVISO = 2  # na mesma combinacao e cenario (REQ-E14)
+
 # SPEC 9.2: metricas
 POOL_CHEIO_THREADS = 190
 RECUPERACAO_GRUPO_S = 5

@@ -3,10 +3,12 @@
 Tambem e um programa: `python testes/bateria_simulada.py PASTA` roda a bateria 1 simulada, para o teste das quedas.
 """
 
+import gzip
 import json
 import sys
 import time
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +21,16 @@ PLANO = plano.gerar(CONFIG)
 SEM_VIOLACAO = {"duplicidade": 0, "falsoNaoCobrado": 0}
 ETAPAS = {"zeragem": 5.0, "carga": 156.0, "drenagem": 12.0, "exportacao": 7.0}  # 180 s
 REINICIO_S = 75.0
+T0 = 1_000 * 10**9
+RECURSOS = gzip.compress("\n".join(
+    ["t_ns,processo,cpu_pct_da_cota,memoria_mb,deslocamento_ns"]
+    + [f"{T0 + s * 10**9},{parte},{cpu},{mb},0" for s in (-20, 10, 20)
+       for parte, cpu, mb in (("gateway", 40, 1200), ("adquirente", 30, 2300), ("gerador", 20, 900),
+                              ("postgres", 10, 400))]).encode())
+CRITERIOS = {"VAL01": {"ok": True, "valor": 0}, "VAL02": {"ok": True, "valor": {"p99Ms": 12.0, "maxMs": 40.0}},
+             "VAL09": {"ok": True, "valor": 0.0},
+             "VAL11": {"ok": True, "valor": {"amplitudeMs": 0.4, "desalinhamentoMs": 0.5, "maiorLacunaS": 1.0}},
+             "VAL14": {"ok": True, "valor": {"amostrado": 30.0, "dosRegistros": 30.2}}}
 
 
 class Executor:
@@ -35,14 +47,17 @@ class Executor:
         for nome in ("a_pagamentos.csv.gz", "b_requisicoes.csv.gz", "c_chamadas.csv.gz"):
             (pasta / nome).write_text(f"{nome} de {teste.id}, tentativa {teste.tentativa}\n" * 50)
             time.sleep(self._pausa_s)
+        (pasta / "recursos.csv.gz").write_bytes(RECURSOS)
         valido = not self._invalido(teste)
         duracao = ETAPAS | {"reinicio": REINICIO_S if teste.reinicia else 0.0}
         self.agora_s += sum(duracao.values())
         manifesto: dict[str, Any] = {
-            "idTeste": teste.id, "tentativa": teste.tentativa, "cenario": teste.cenario,
+            "idTeste": teste.id, "tentativa": teste.tentativa, "combinacao": teste.combinacao,
+            "cenario": teste.cenario, "t0Ns": T0,
+            "relogioParede": datetime.now().astimezone().isoformat(timespec="microseconds"),
             "reiniciouB": teste.reinicia, "duracaoS": duracao,
-            "validade": {"valido": valido, "criterios": {"VAL01": {"ok": True, "valor": 0},
-                                                         "VAL03": {"ok": valido, "valor": 0.5}}},
+            "validade": {"valido": valido, "alertas": [],
+                         "criterios": CRITERIOS | {"VAL03": {"ok": valido, "valor": 0.5}}},
             "invariantes": SEM_VIOLACAO | ({"duplicidade": 1} if self._violacao(teste) else {})}
         (pasta / "manifesto.json").write_text(json.dumps(manifesto))
         time.sleep(self._pausa_s)

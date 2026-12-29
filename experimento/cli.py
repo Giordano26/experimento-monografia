@@ -7,7 +7,8 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-from experimento import backup, bateria, configuracao, ensaio, execucao, liberacao, noite, status, travas
+from experimento import (backup, bateria, conferencia, configuracao, ensaio, execucao, liberacao, noite, relatorio,
+                         status, travas)
 from experimento.campanha import Campanha
 from experimento.plano import BATERIAS
 
@@ -81,6 +82,10 @@ def main(argumentos: list[str] | None = None) -> int:
         sub.set_defaults(funcao=funcao)
         return sub
 
+    def qual_bateria(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument("qual", type=lambda t: t if t == bateria.EXTRA else int(t), choices=[*BATERIAS, bateria.EXTRA])
+
+    comando("verificar", "confere a maquina; nao mede nada", lambda _: conferencia.verificar())
     comando("construir", "compila e gera as imagens", lambda _: construir())
     comando("ensaio", "seis testes curtos, de ponta a ponta; nao gera dado", lambda _: ensaio.comando())
     comando("preparar", "preparacao completa; so o autor", lambda _: preparar())
@@ -90,10 +95,13 @@ def main(argumentos: list[str] | None = None) -> int:
     sub.add_argument("--motivo", help="o que mudou, se a mudanca nao toca a medicao")
     sub = comando("bateria", "comeca ou continua uma bateria; so o autor",
                   lambda a: noite.comando(a.qual, a.limite_horas))
-    sub.add_argument("qual", type=lambda t: t if t == bateria.EXTRA else int(t), choices=[*BATERIAS, bateria.EXTRA])
+    qual_bateria(sub)
     sub.add_argument("--limite-horas", type=_horas)
     comando("pausar", "para depois do teste atual", lambda _: pausar())
     comando("status", "onde esta, o que falta e o proximo passo", lambda _: status.comando())
+    sub = comando("relatorio", "gera de novo o relatorio de uma bateria", lambda a: relatorio.comando(a.qual))
+    sub.add_argument("tipo", choices=["bateria"])
+    qual_bateria(sub)
     comando("backup", "copia a campanha e confere", lambda _: copiar())
 
     pedido = leitor.parse_args(argumentos)

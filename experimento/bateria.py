@@ -26,6 +26,7 @@ class Fim(StrEnum):
     INTERROMPIDA = "INTERROMPIDA"  # B, C, k6 ou disco falhou
     PAUSADA = "PAUSADA"            # REQ-E10
     ABORTADA = "ABORTADA"          # REQ-E10, Ctrl+C duas vezes
+    NAO_RODE = "NAO_RODE"          # a conferencia do inicio da noite reprovou (SPEC 11.3)
     BLOQUEADA = "BLOQUEADA"        # REQ-X03, no meio da noite
 
 
@@ -40,17 +41,19 @@ Parar = Callable[[], tuple[Fim, str] | None]
 
 def rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], config: dict[str, Any],
           executar: Callable[[Teste, Path], Any], derrubar: Callable[[], None], preparacao: Mapping[str, float],
-          limite_s: float, decorrido_s: Callable[[], float], parar: Parar = lambda: None) -> Resultado:
+          limite_s: float, decorrido_s: Callable[[], float], parar: Parar = lambda: None,
+          conferir: Parar = lambda: None) -> Resultado:
     """Comeca ou continua a bateria `qual` (1 a 4, ou "extra").
 
     executar: grava o teste e o manifesto na pasta dada. derrubar: remove os conteineres.
     preparacao: duracao medida de cada cenario, sem reinicio, e a de "reinicio". Pode faltar.
     decorrido_s: segundos desde a chamada do comando.
     parar: chamada antes de cada teste. Se devolver algo, a bateria acaba ali.
+    conferir: chamada uma vez, antes do primeiro teste e so se houver o que rodar. Igual a `parar`.
     """
     try:
         resultado = _rodar(campanha, qual, plano, config, executar, derrubar, preparacao, limite_s, decorrido_s,
-                           parar)
+                           parar, conferir)
     except (TesteInterrompido, OSError) as erro:
         no_meio = "".join(f"{nome} sera refeito, e isso nao conta como tentativa.\n"
                           for nome in campanha.em_andamento())
@@ -65,7 +68,7 @@ def rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], confi
 
 def _rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], config: dict[str, Any],
            executar: Callable[[Teste, Path], Any], derrubar: Callable[[], None], preparacao: Mapping[str, float],
-           limite_s: float, decorrido_s: Callable[[], float], parar: Parar) -> Resultado:
+           limite_s: float, decorrido_s: Callable[[], float], parar: Parar, conferir: Parar) -> Resultado:
     limites = config["limites"]
     # Cada entrada e lida do disco: todas aqui, e a de cada teste de novo depois que ele roda (REQ-E02).
     lidas = {t.id: campanha.tentativas(t.id) for t in plano}
@@ -77,7 +80,10 @@ def _rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], conf
     for id_teste, tentativas in lidas.items():
         for t in tentativas:
             if t.violacoes:
-                return _violacao(id_teste, t)
+                return violacao(id_teste, t)
+    for t in campanha.conferencias():
+        if t.violacoes:
+            return violacao(t.manifesto["idTeste"], t)
     if qual == EXTRA:
         chamadas = {e.get("bateria") for e in campanha.diario() if e["evento"] == "inicio"}
         if faltam := [str(b) for b in BATERIAS if b not in chamadas]:
@@ -98,13 +104,14 @@ def _rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], conf
                                            "Nada foi feito.")
     def limpar() -> None:
         """Guarda o que ficou pela metade e remove os conteineres (REQ-E04)."""
-        for nome in campanha.recolher_interrompidos():
-            print(f"{nome} foi interrompido. Os arquivos estao em interrompidos/, e o teste sera refeito.", flush=True)
-            campanha.registrar("interrompido", pasta=nome)
+        recolher(campanha)
         derrubar()
 
     campanha.registrar("inicio", bateria=qual)
     limpar()
+    if parada := conferir():
+        fim, texto = parada
+        return Resultado(fim, f"{texto}\n{contagem(campanha, testes, lidas)}")
 
     anterior: Planejado | None = None
     posicao = 0
@@ -150,17 +157,24 @@ def _rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], conf
             anterior = t
 
             if feita.violacoes:
-                return _violacao(t.id, feita)
+                return violacao(t.id, feita)
             if feita.valida:
                 invalidos = []
                 continue
-            invalidos.append(f"{t.id}: {_reprovados(feita)}")
-            print(f"    INVALIDO: {_reprovados(feita)}", flush=True)
+            invalidos.append(f"{t.id}: {reprovados(feita)}")
+            print(f"    INVALIDO: {reprovados(feita)}", flush=True)
             if len(invalidos) == limites["invalidos_seguidos_para"]:
                 return Resultado(Fim.INVALIDOS, (
                     f"A bateria {qual} parou: {len(invalidos)} testes invalidos seguidos.\n" + "\n".join(invalidos)
                     + f"\nAche a causa antes de continuar com ./exp bateria {qual}."))
     return Resultado(Fim.TERMINOU, f"A bateria {qual} terminou. {contagem(campanha, testes, lidas)}")
+
+
+def recolher(campanha: Campanha) -> None:
+    """Guarda em interrompidos/ o que ficou pela metade, avisa e anota (REQ-E04)."""
+    for nome in campanha.recolher_interrompidos():
+        print(f"{nome} foi interrompido. Os arquivos estao em interrompidos/, e o teste sera refeito.", flush=True)
+        campanha.registrar("interrompido", pasta=nome)
 
 
 def previsto_s(validos: Iterable[dict[str, Any]], preparacao: Mapping[str, float], config: dict[str, Any],
@@ -178,14 +192,14 @@ def previsto_s(validos: Iterable[dict[str, Any]], preparacao: Mapping[str, float
     return previsto
 
 
-def _violacao(id_teste: str, tentativa: Tentativa) -> Resultado:
+def violacao(id_teste: str, tentativa: Tentativa) -> Resultado:
     return Resultado(Fim.INVARIANTE, (
         f"DEFEITO DE CODIGO em {id_teste}, tentativa {tentativa.numero}: {tentativa.violacoes}.\n"
         "Nenhuma bateria roda nesta campanha enquanto isso nao for corrigido. Os arquivos estao em\n"
         f"{tentativa.pasta}"))
 
 
-def _reprovados(tentativa: Tentativa) -> str:
+def reprovados(tentativa: Tentativa) -> str:
     return "; ".join(f"{nome} = {c['valor']}" for nome, c in tentativa.manifesto["validade"]["criterios"].items()
                      if not c["ok"])
 

@@ -14,6 +14,8 @@ PROJETO = Projeto(
     sha256={nome: hashlib.sha256(nome.encode()).hexdigest() for nome in liberacao.ARQUIVOS_DA_MEDICAO},
     imagens={parte: f"sha256:{parte}" for parte in ("gateway", "adquirente", "gerador", "postgres")})
 
+REFERENCIAS = {"latencia_p50_ms": 110.0, "vazao_util": 280.0}
+
 
 def preparar(pasta: Path, completa: bool = True) -> Campanha:
     """Grava o que `./exp preparar` deixa e as travas leem."""
@@ -22,7 +24,7 @@ def preparar(pasta: Path, completa: bool = True) -> Campanha:
     (pasta / "plano.csv").write_text(plano.para_csv(PLANO), encoding="utf-8")
     (pasta / "calibracao.json").write_text(json.dumps({
         "completa": completa, "x": 280, "commit": PROJETO.commit, "sha256": PROJETO.sha256,
-        "imagens": PROJETO.imagens, "duracaoS": {"S0": 180.0, "reinicio": REINICIO_S}}), encoding="utf-8")
+        "referencias": REFERENCIAS, "imagens": PROJETO.imagens, "duracaoS": {"S0": 180.0, "reinicio": REINICIO_S}}), encoding="utf-8")
     return campanha
 
 

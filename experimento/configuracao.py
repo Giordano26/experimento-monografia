@@ -117,6 +117,11 @@ def id_teste(uso: str, nome_da_combinacao: str, cenario: str) -> str:
     return f"{uso}.{nome_da_combinacao.replace('+', '_').replace('@', '')}.{cenario}"
 
 
+def em_mb(memoria: str) -> float:
+    """"3g" -> 3072; "1536m" -> 1536. E como o config.yml escreve memoria."""
+    return float(memoria[:-1]) * {"m": 1, "g": 1024}[memoria[-1]]
+
+
 def x_em_uso(config: dict[str, Any], calibracao: Path | None) -> float:
     """O x medido (REQ-F02). None pede o nominal: so antes da calibracao e no ensaio."""
     if calibracao is None:

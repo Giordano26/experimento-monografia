@@ -1,83 +1,19 @@
 """./exp bateria e ./exp status, com executor simulado (REQ-E10, E12, X01 e SPEC 11)."""
 
-import copy
 import dataclasses
 import shutil
-import signal
 from pathlib import Path
 
 import pytest
 
 import campanha_pronta
-from bateria_simulada import CONFIG, PLANO, Executor
+from bateria_simulada import Executor
 from campanha_pronta import PROJETO
-from experimento import noite, status, travas
+from experimento import status, travas
 from experimento.bateria import Fim
 from experimento.execucao import TesteInterrompido
 from experimento.travas import Recusa
-
-RODAR = lambda _: "rodar"  # noqa: E731
-
-
-@pytest.fixture
-def pasta(tmp_path: Path) -> Path:
-    return tmp_path / "final"
-
-
-@pytest.fixture
-def config(tmp_path: Path) -> dict:
-    return copy.deepcopy(CONFIG) | {"backup": {"destino": str(tmp_path / "windows")}}
-
-
-@pytest.fixture(autouse=True)
-def plano_curto(monkeypatch):
-    """Dois testes por bateria: o que se prova aqui nao depende do tamanho dela."""
-    curto = [t for b in (1, 2, 3, 4) for t in [t for t in PLANO if t.bateria == b][:2]]
-    monkeypatch.setattr(noite.plano, "gerar", lambda config: curto)
-    monkeypatch.setattr(campanha_pronta, "PLANO", curto)
-    return curto
-
-
-class Noite:
-    def __init__(self, pasta: Path, config: dict) -> None:
-        self.pasta, self.config = pasta, config
-        self.projeto = PROJETO
-        self.derrubadas = 0
-
-    def rodar(self, qual=1, executar=None, limite_horas=None, ler=RODAR):
-        def derrubar() -> None:
-            self.derrubadas += 1
-        return noite.rodar(self.config, self.pasta, qual, limite_horas, lambda: self.projeto, ler,
-                           executar or Executor(), derrubar)
-
-    def status(self) -> str:
-        return status.texto(self.config, self.pasta, lambda: self.projeto)
-
-
-@pytest.fixture
-def pronta(pasta, config) -> Noite:
-    campanha_pronta.liberada(pasta, config)
-    return Noite(pasta, config)
-
-
-def _no_teste(ordem_na_chamada: int, fazer):
-    """Executor que faz algo no meio do n-esimo teste da chamada."""
-    executor = Executor()
-
-    def executar(teste, pasta):
-        if len(executor.testes) + 1 == ordem_na_chamada:
-            fazer()
-        executor(teste, pasta)
-    executar.testes = executor.testes
-    return executar
-
-
-def ctrl_c() -> None:
-    signal.raise_signal(signal.SIGINT)
-
-
-def proximo(texto: str) -> str:
-    return texto.split("Proximo passo:")[1]
+from noite_simulada import Noite, no_teste, config, ctrl_c, pasta, plano_curto, pronta, proximo  # noqa: F401
 
 
 # --- REQ-X01 ---
@@ -106,7 +42,7 @@ def test_req_x03_mudanca_no_meio_da_noite_para_antes_do_teste_seguinte(pronta):
     def mudar() -> None:
         pronta.projeto = dataclasses.replace(PROJETO, sem_registro=(" M gerador/gerador.js",))
 
-    executar = _no_teste(1, mudar)
+    executar = no_teste(1, mudar)
     resultado = pronta.rodar(executar=executar)
     assert resultado.fim is Fim.BLOQUEADA and "gerador/gerador.js" in resultado.mensagem
     assert len(executar.testes) == 1
@@ -116,13 +52,13 @@ def test_req_x03_mudanca_no_meio_da_noite_para_antes_do_teste_seguinte(pronta):
 
 @pytest.mark.parametrize("pedir", [ctrl_c, travas.pedir_pausa])
 def test_req_e10_pausa_termina_o_teste_atual_e_para(pronta, pedir):
-    executar = _no_teste(1, pedir)
+    executar = no_teste(1, pedir)
     resultado = pronta.rodar(executar=executar)
     assert resultado.fim is Fim.PAUSADA and "./exp bateria 1" in resultado.mensagem
     assert len(executar.testes) == 1 and "1 validos, 1 pendentes" in resultado.mensagem
     assert "./exp bateria 1" in proximo(pronta.status())
 
-    executar = _no_teste(9, ctrl_c)
+    executar = no_teste(9, ctrl_c)
     assert pronta.rodar(executar=executar).fim is Fim.TERMINOU, "o pedido antigo nao pode valer de novo"
     assert len(executar.testes) == 1
 
@@ -132,13 +68,13 @@ def test_req_e10_ctrl_c_duas_vezes_aborta_e_o_teste_e_refeito(pronta, plano_curt
         ctrl_c()
         ctrl_c()
 
-    resultado = pronta.rodar(executar=_no_teste(2, duas_vezes))
+    resultado = pronta.rodar(executar=no_teste(2, duas_vezes))
     assert resultado.fim is Fim.ABORTADA and plano_curto[1].id in resultado.mensagem
     assert pronta.derrubadas == 2, "no comeco e ao abortar"
     assert Path(pronta.config["backup"]["destino"], "final", "testes", plano_curto[0].id).is_dir()
     assert "./exp bateria 1" in proximo(pronta.status())
 
-    executar = _no_teste(9, ctrl_c)
+    executar = no_teste(9, ctrl_c)
     assert pronta.rodar(executar=executar).fim is Fim.TERMINOU
     assert [(t.id, t.tentativa) for t in executar.testes] == [(plano_curto[1].id, 1)]
 
@@ -217,7 +153,7 @@ def test_spec_11_status_depois_de_programa_morto(pronta):
         raise Queda
 
     with pytest.raises(Queda):
-        pronta.rodar(2, executar=_no_teste(1, morrer))
+        pronta.rodar(2, executar=no_teste(1, morrer))
     assert "./exp bateria 2" in proximo(pronta.status())
 
 
@@ -238,6 +174,6 @@ def test_spec_11_status_com_a_bateria_rodando_nao_le_os_dados(pronta, plano_curt
         textos.append(status.texto(pronta.config, pronta.pasta, lambda: pytest.fail("leu o projeto")))
 
     with travas.instancia_unica("bateria 1"):
-        pronta.rodar(executar=_no_teste(2, olhar))
+        pronta.rodar(executar=no_teste(2, olhar))
     assert "bateria 1" in textos[0] and plano_curto[1].id in textos[0]
     assert "./exp pausar" in proximo(textos[0])
