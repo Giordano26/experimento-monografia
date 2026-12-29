@@ -152,3 +152,23 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **"Ter sido chamada" (REQ-E09) é ter o evento `inicio` no `diario.jsonl`.** Conta mesmo que a bateria tenha parado logo.
 - **Previsão de um teste (REQ-E08):** a maior duração na campanha; se não houver, a da preparação; se não houver, a soma da tabela 8.1, com `previsao_s`. A última é necessária porque a preparação não roda os cenários L050 a L200.
 - **Interrompidos ganham um sufixo:** `<idTeste>-<tentativa>-<vez>`. Motivo: o mesmo teste pode cair mais de uma vez.
+
+## 29/12/2026: fase 10
+
+- **Cinco módulos novos** que não estão na lista da SPEC 13: `travas.py` (terminal, confirmação, instância única, pausa e Ctrl+C), `liberacao.py` (hash e bloqueio), `noite.py` (`./exp bateria`), `status.py` e `backup.py`. Motivo: cada um responde a uma pergunta só, e `cli.py` continua só lendo os comandos.
+- **O bloqueio não olha só o hash.** Também bloqueia mudança que o git não registrou, inclusive arquivo novo. Motivo: o hash usa o commit, e uma edição sem commit no código Python não o mudaria (REQ-X03).
+- **Editar só um comentário do `config.yml`** não muda o conteúdo que entra no hash (JSON canônico, REQ-F03), mas bloqueia assim mesmo: o git acusa, e o SHA-256 do arquivo está em `calibracao.json` (REQ-P01).
+- **O bloqueio é conferido antes de cada teste,** e não só no começo da noite. Motivo: `gerador.js` e `compose.yml` são lidos do disco a cada teste. Leva cerca de 1 s e fica entre dois testes.
+- **O que a fase 12 tem de gravar em `calibracao.json`** para as travas funcionarem: `completa` (verdadeiro só quando a preparação terminou), `x`, `commit`, `sha256` (os quatro arquivos de REQ-P01), `imagens` (os quatro IDs) e `duracaoS` (segundos por cenário, sem reinício, e `reinicio`).
+- **`--motivo` é exigido** se o commit mudou desde a preparação, ou se já havia liberação com outro hash. Se mudou arquivo da medição, imagem, plano ou calibração, `liberar` recusa mesmo com motivo.
+- **`liberacao.json` guarda só a última liberação.** Todas ficam no `diario.jsonl`.
+- **Confirmações:** `liberar` pede `revisado`, como manda a SPEC; `bateria` pede `rodar`.
+- **`preparar` já existe como comando, mas só recusa.** A fase 12 o completa. Até lá, nenhuma bateria pode rodar.
+- **Instância única vale para todos os comandos,** menos `status` e `pausar`. Motivo: `ensaio` e `construir` usam os mesmos contêineres e portas, e `backup` disputaria o disco com a medição. A trava fica em `.trava`, na raiz, fora do git. O Linux a solta se o programa morrer.
+- **`pausar` cria o arquivo `.pausar`,** que a bateria procura antes de cada teste. Um pedido antigo é esquecido quando outra bateria começa.
+- **Docker e k6 rodam em sessão própria.** Motivo: no terminal, o Ctrl+C vai para todos os programas do grupo. Sem isso, o primeiro Ctrl+C derrubaria o k6, e o teste atual não terminaria.
+- **No fim, os contêineres são removidos,** para devolver a memória. Ficam se a bateria parou por queda, por 3 inválidos ou por defeito, para se lerem os logs.
+- **O limite de horas conta a partir da confirmação,** e não de quando o comando foi digitado.
+- **O backup confere todos os hashes, dos dois lados, a cada vez.** Teste já gravado (`testes/`) que esteja diferente da cópia não é sobrescrito: um dos dois estragou, e a cópia pode ser o único bom. Os outros arquivos, como o diário, são atualizados. `em_andamento/` não é copiado. A linha do diário sobre o backup só vai na cópia seguinte.
+- **Com uma bateria rodando, `status` só lê nomes de arquivos.** Motivo: conferir os hashes disputaria CPU e disco com o teste em andamento.
+- **Falta para a fase 11:** a conferência do início da noite e a referência final entram em `noite.rodar`.

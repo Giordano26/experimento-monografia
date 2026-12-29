@@ -18,6 +18,8 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 - [ ] **Chegadas de Poisson: vale para os instantes planejados.** O coeficiente de variação deles foi 0,998. O dos enviados ficou entre 1,11 e 1,16, fora de 1 ± 5%. O critério foi fixado depois de ver o primeiro valor. A latência conta do instante planejado, então o atraso do gerador aparece na medida. (`gerador.md`; `decisoes.md`, fase 2)
 - [ ] **Relógio do WSL.** Com o acerto de hora do Ubuntu ligado, o relógio monotônico andava 8,3% devagar. Foi corrigido antes de qualquer dado, e as medidas de tempo de C foram repetidas, exceto a maior pausa de coleta de lixo. (`ambiente.md`)
 - [ ] **Ordem dos testes.** É sorteada por semente fixa, mas equilibrada: nas rodadas 1 a 4, cada combinação passa uma vez por cada quarto da noite, e cada quarto tem cada técnica ligada em metade das combinações. Dentro da combinação, a ordem dos cenários é sorteada. (SPEC 8.4, REQ-G01)
+- [ ] **Configuração travada antes da coleta.** Um hash cobre parâmetros, calibração, plano, código e imagens. As baterias só rodam se ele for igual ao liberado depois da revisão. Se houve nova liberação durante a campanha, informar quantas e o motivo de cada uma (estão no `diario.jsonl`). (REQ-F03, REQ-X01, REQ-X03; `decisoes.md`, fase 10)
+- [ ] **Pausas e abortos pelo autor.** O autor pode parar a bateria entre dois testes, ou abortar um teste, que é refeito do zero sem gastar tentativa. Informar quantas vezes houve. O programa não mostra resultado durante a noite, então a decisão não se apoia nele. (REQ-E10; SPEC 11.4; `decisoes.md`, fase 10)
 
 ## Métricas e análise
 
