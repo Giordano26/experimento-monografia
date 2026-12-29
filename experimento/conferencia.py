@@ -23,7 +23,7 @@ def verificar() -> int:
     print("Conferindo a maquina (~30 s)...", flush=True)
     itens = maquina.conferir(configuracao.carregar())
     maquina.mostrar(itens)
-    if faltas := _faltas(itens):
+    if faltas := maquina.faltas(itens):
         print(_letras_grandes("NÃO RODE") + "\n" + faltas + "\nProximo passo: corrija e rode ./exp verificar de novo.")
         return 1
     print(_letras_grandes("MAQUINA PRONTA") + "\nProximo passo: ./exp status")
@@ -52,7 +52,7 @@ class Conferencia:
         itens = [Item("Hash da configuracao", "mudou" if motivo else "igual ao liberado", "igual ao liberado",
                       motivo is None, motivo or ""), *conferir_maquina()]
         maquina.mostrar(itens)
-        if faltas := _faltas(itens):
+        if faltas := maquina.faltas(itens):
             return self._nao_rode(faltas)
         if anterior := self._ainda_vale():
             print(_letras_grandes("PODE RODAR") + f"\nSo o passo 1: a conferencia completa das {anterior:%H:%M} "
@@ -145,10 +145,6 @@ def problemas(feita: Tentativa, medidas: Mapping[str, float], referencias: Mappi
         nome = "latencia p50, em ms," if metrica == "latencia_p50_ms" else "vazao util, em pagamentos/s,"
         achados.append(f"{nome} de {medidas[metrica]:.1f}; a faixa e {minimo:.1f} a {maximo:.1f}")
     return achados
-
-
-def _faltas(itens: list[Item]) -> str:
-    return "\n".join(f"- {i.nome}: {i.valor}. {i.o_que_fazer}" for i in itens if not i.ok)
 
 
 def _letras_grandes(texto: str) -> str:

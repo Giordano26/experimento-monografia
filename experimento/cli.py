@@ -7,8 +7,8 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-from experimento import (backup, bateria, conferencia, configuracao, ensaio, execucao, liberacao, noite, relatorio,
-                         status, travas)
+from experimento import (backup, bateria, conferencia, configuracao, ensaio, execucao, liberacao, noite,
+                         preparacao, relatorio, relatorio_preparacao, status, travas)
 from experimento.campanha import Campanha
 from experimento.plano import BATERIAS
 
@@ -40,11 +40,6 @@ def construir() -> int:
             return 1
     print("Pronto: as quatro imagens existem. Proximo passo: ./exp ensaio.")
     return 0
-
-
-def preparar() -> int:
-    print("A preparacao ainda nao existe: ela e a fase 12 do TAREFAS.md.", file=sys.stderr)
-    return 1
 
 
 def liberar(hash_: str, motivo: str | None) -> int:
@@ -88,7 +83,8 @@ def main(argumentos: list[str] | None = None) -> int:
     comando("verificar", "confere a maquina; nao mede nada", lambda _: conferencia.verificar())
     comando("construir", "compila e gera as imagens", lambda _: construir())
     comando("ensaio", "seis testes curtos, de ponta a ponta; nao gera dado", lambda _: ensaio.comando())
-    comando("preparar", "preparacao completa; so o autor", lambda _: preparar())
+    sub = comando("preparar", "preparacao completa (~1,5 h); so o autor", lambda a: preparacao.comando(a.do_zero))
+    sub.add_argument("--do-zero", action="store_true", help="guarda a anterior em preparacao-anterior/ e recomeca")
     sub = comando("liberar", "trava a configuracao e libera as baterias; so o autor",
                   lambda a: liberar(a.hash, a.motivo))
     sub.add_argument("--hash", required=True, help="o hash do relatorio revisado")
@@ -99,9 +95,11 @@ def main(argumentos: list[str] | None = None) -> int:
     sub.add_argument("--limite-horas", type=_horas)
     comando("pausar", "para depois do teste atual", lambda _: pausar())
     comando("status", "onde esta, o que falta e o proximo passo", lambda _: status.comando())
-    sub = comando("relatorio", "gera de novo o relatorio de uma bateria", lambda a: relatorio.comando(a.qual))
-    sub.add_argument("tipo", choices=["bateria"])
-    qual_bateria(sub)
+    sub = comando("relatorio", "gera de novo o relatorio da preparacao ou de uma bateria", lambda a: (
+        relatorio_preparacao.comando() if a.tipo == "preparacao" else relatorio.comando(a.qual)))
+    tipos = sub.add_subparsers(dest="tipo", required=True, metavar="preparacao|bateria")
+    tipos.add_parser("preparacao")
+    qual_bateria(tipos.add_parser("bateria"))
     comando("backup", "copia a campanha e confere", lambda _: copiar())
 
     pedido = leitor.parse_args(argumentos)

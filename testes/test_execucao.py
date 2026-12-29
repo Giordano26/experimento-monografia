@@ -4,8 +4,10 @@ import copy
 import csv
 import gzip
 import json
+import multiprocessing
 import os
 import re
+import signal
 import subprocess
 import time
 from collections import Counter
@@ -14,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from apoio import ETIQUETA, MS, PROJETO, compose
-from experimento import chegadas, coletor, configuracao, execucao
+from experimento import chegadas, coletor, configuracao, criterios, execucao, preparacao
 from experimento.execucao import TesteInterrompido
 
 SPEC = (configuracao.RAIZ / "SPEC.md").read_text(encoding="utf-8")
@@ -277,3 +279,56 @@ def test_req_e04_derrubar_remove_o_k6_de_um_programa_morto(tmp_path):
     assert coletor.ids_dos_conteineres(PROJETO, coletor.GERADOR)
     execucao.derrubar(CONFIG | {"versao_spec": ETIQUETA}, PROJETO)
     assert not coletor.ids_dos_conteineres(PROJETO, coletor.GERADOR)
+
+
+# --- preparacao (SPEC 11.1): k6 direto em C, e a queda de proposito ---
+
+def test_req_p05_k6_direto_em_c_mede_a_capacidade_e_o_gerador(imagem_c, tmp_path, capsys):
+    """Passos 3 e 2, com 5 s de aquecimento e 15 s de janela. So C esta no ar."""
+    execucao.derrubar(curta(20, 10), PROJETO)
+    testes = [execucao.TesteEmC("prep-x1", "prep1", ((-5, 0, 1.4 * X), (0, 15, 1.4 * X)), 0, drenando=False),
+              execucao.TesteEmC("gerador", "gerador", ((0, 15, 2.0 * X),), 20, drenando=True)]
+    feitos = {}
+    for teste in testes:
+        pasta = tmp_path / teste.id
+        pasta.mkdir()
+        m = feitos[teste.id] = execucao.executar_em_c(teste, curta(20, 10), pasta, PROJETO)
+        with capsys.disabled():
+            print(f"\n  {teste.id}: {m['medidas']}\n    {m['validade']}")
+        assert m == json.loads((pasta / "manifesto.json").read_text(encoding="utf-8"))
+        assert set(m["validade"]["criterios"]) == {"VAL01", "VAL02", "VAL11", "VAL12", "VAL13"}
+        assert m["validade"]["valido"] and m["invariantes"] == {"duplicidade": 0, "falsoNaoCobrado": 0}
+        assert set(m["medidas"]["cpu_pct"]) == {"adquirente", "gerador"}
+    assert 262 <= feitos["prep-x1"]["medidas"]["conclusoes_por_s"] <= 290
+    assert feitos["gerador"]["medidas"]["conclusoes_por_s"] == pytest.approx(2 * X, rel=0.05)
+    assert {a.name for a in (tmp_path / "gerador").iterdir()} == {"manifesto.json"}, "registros descartados (SPEC 8.4)"
+    assert (tmp_path / "prep-x1" / "c_chamadas.csv.gz").exists()
+    assert not coletor.ids_dos_conteineres(PROJETO, "gateway")
+
+
+def test_req_p04_queda_de_verdade_no_meio_da_carga_e_retomada(conteineres, tmp_path):
+    """SIGKILL no programa e em todos os conteineres, com o k6 enviando. Depois, o mesmo teste roda do zero."""
+    config, teste = curta(20, 10), execucao.Teste(uso="prep-queda", n="prep1", combinacao="base", cenario="SA1")
+    partida, meio, inteiro = tmp_path / "partida", tmp_path / "meio", tmp_path / "inteiro"
+    meio.mkdir(), inteiro.mkdir()
+
+    def executar() -> None:
+        execucao.executar(teste, config, X, meio, projeto=PROJETO)
+
+    def anotar() -> None:
+        ligados = [p for p in (*coletor.SEMPRE_NO_AR, coletor.GERADOR) if coletor.ids_dos_conteineres(PROJETO, p)]
+        partida.write_text(" ".join(ligados))
+
+    filho = multiprocessing.get_context("fork").Process(
+        target=lambda: preparacao.cair_no_meio(executar, 45, anotar, PROJETO))
+    filho.start()
+    filho.join(120)
+    assert filho.exitcode == -signal.SIGKILL and not (meio / "manifesto.json").exists()
+    assert partida.read_text() == "gateway adquirente postgres gerador", "a queda nao foi no meio da carga"
+
+    time.sleep(criterios.PREPARACAO_VIGIA_ESPERA_S)
+    vivos = ["docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={PROJETO}"]
+    assert subprocess.run(vivos, capture_output=True, text=True, check=True).stdout == ""
+    execucao.derrubar(config, PROJETO)
+    m = execucao.executar(teste, config, X, inteiro, projeto=PROJETO)
+    assert m["validade"]["valido"], m["validade"]

@@ -77,11 +77,10 @@ def bloqueio(pasta: Path, config: dict[str, Any], projeto: Projeto) -> str | Non
         if sem_registro:
             return ("Baterias bloqueadas: ha mudanca que o git nao registrou.\n" + _lista(sem_registro)
                     + "\nProximo passo: registre ou desfaca. Depois, ./exp status")
-        motivo = "" if projeto.commit == calibracao["commit"] else ' --motivo "o que mudou no commit"'
         return ("Baterias bloqueadas: falta liberar.\n"
                 f"Proximo passo: mande {pasta / 'relatorios' / 'preparacao.md'} para revisao. "
                 "Depois dela, e so depois:\n"
-                f"./exp liberar --hash {atual}{motivo}")
+                + comando_de_liberar(calibracao, projeto, atual))
 
     if atual == liberacao["hash"] and not mudou and not sem_registro:
         return None
@@ -96,6 +95,11 @@ def bloqueio(pasta: Path, config: dict[str, Any], projeto: Projeto) -> str | Non
                 "Proximo passo: desfaca a mudanca, ou mande esta mensagem para revisao no chat.")
     return texto + ("Proximo passo: desfaca a mudanca, ou mande esta mensagem para revisao no chat. So se ela aceitar, "
                     'com tudo registrado no git: ./exp liberar --hash H --motivo "..."')
+
+
+def comando_de_liberar(calibracao: dict[str, Any], projeto: Projeto, atual: str) -> str:
+    motivo = "" if projeto.commit == calibracao["commit"] else ' --motivo "o que mudou no commit"'
+    return f"./exp liberar --hash {atual}{motivo}"
 
 
 def liberar(campanha: Campanha, config: dict[str, Any], projeto: Projeto, hash_pedido: str, motivo: str | None,
@@ -134,10 +138,14 @@ def liberar(campanha: Campanha, config: dict[str, Any], projeto: Projeto, hash_p
           if anterior is None else "Liberado de novo, com o motivo no diario.\nProximo passo: ./exp status")
 
 
+def arquivos_e_imagens_mudados(projeto: Projeto, calibracao: dict[str, Any]) -> list[str]:
+    mudou = [nome for nome in ARQUIVOS_DA_MEDICAO if projeto.sha256[nome] != calibracao["sha256"][nome]]
+    return mudou + [f"imagem {parte}" for parte, id_ in projeto.imagens.items() if id_ != calibracao["imagens"][parte]]
+
+
 def _mudou_na_medicao(pasta: Path, config: dict[str, Any], projeto: Projeto, calibracao: dict[str, Any]) -> list[str]:
     """O que difere do que a preparacao mediu (REQ-P01). Commit novo, sozinho, nao entra aqui."""
-    mudou = [nome for nome in ARQUIVOS_DA_MEDICAO if projeto.sha256[nome] != calibracao["sha256"][nome]]
-    mudou += [f"imagem {parte}" for parte, id_ in projeto.imagens.items() if id_ != calibracao["imagens"][parte]]
+    mudou = arquivos_e_imagens_mudados(projeto, calibracao)
     if (pasta / PLANO).read_text(encoding="utf-8") != plano.para_csv(plano.gerar(config)):
         mudou.append(f"{PLANO} (nao e o que o config.yml gera)")
     liberacao = liberada(pasta)

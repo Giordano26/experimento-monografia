@@ -66,7 +66,7 @@ def test_req_e11_comandos_que_mexem_em_algo_recusam_com_outro_rodando(argumentos
     ["preparar"], ["liberar", "--hash", "x"], ["bateria", "1"], ["bateria", "extra"]])
 def test_req_x04_sem_terminal_interativo_recusa(argumentos, monkeypatch, capsys):
     monkeypatch.setattr(sys, "stdin", io.StringIO("rodar\nrevisado\n"))
-    for modulo, nome in ((cli, "preparar"), (cli, "liberar"), (cli.noite, "comando")):
+    for modulo, nome in ((cli.preparacao, "comando"), (cli, "liberar"), (cli.noite, "comando")):
         monkeypatch.setattr(modulo, nome, lambda *_: pytest.fail("rodou"))
     assert cli.main(argumentos) == 1
     assert "terminal" in capsys.readouterr().err

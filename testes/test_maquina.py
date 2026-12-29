@@ -1,6 +1,7 @@
 """./exp verificar: cada item que falha, ou que nao pode ser lido, da NAO RODE (SPEC 11.3, passo 1)."""
 
 import inspect
+import os
 from pathlib import Path
 
 import pytest
@@ -146,3 +147,11 @@ def test_req_i05_ajustes_pedidos_vem_do_arquivo_que_o_autor_copia():
         "net.ipv4.ip_local_port_range": "10000 65000",
         "net.ipv4.ip_local_reserved_ports": "15432,18080-18083",
         "net.netfilter.nf_conntrack_max": "524288"}
+
+
+def test_spec_11_2_versoes_sem_dado_pessoal():
+    versoes = maquina.versoes()
+    assert versoes["Ubuntu"].startswith("Ubuntu 24.04") and versoes["Python"].startswith("3.12")
+    assert all(versoes.values())
+    texto = " ".join(versoes.values())
+    assert os.uname().nodename not in texto and Path.home().name not in texto

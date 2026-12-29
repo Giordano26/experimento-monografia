@@ -2,6 +2,7 @@
 
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -220,11 +221,31 @@ def conferir(config: dict[str, Any], ler: Leituras | None = None) -> list[Item]:
     return itens
 
 
+def versoes() -> dict[str, str]:
+    """O que o relatorio da preparacao diz da maquina, alem do que e conferido. Nada que identifique o autor."""
+    def achar(arquivo: str, padrao: str) -> str:
+        return re.search(padrao, Path(arquivo).read_text(encoding="utf-8"), re.M).group(1)
+
+    return {
+        "CPU": achar("/proc/cpuinfo", r"^model name\s*: (.*)$"),
+        "WSL: memoria total": f"{int(achar('/proc/meminfo', r'^MemTotal: *([0-9]+)')) / GB_EM_KB:.1f} GB",
+        "Ubuntu": achar("/etc/os-release", r'^PRETTY_NAME="(.*)"$'),
+        "Nucleo do Linux": platform.release(),
+        "Docker Engine": _saida(["docker", "version", "--format", "{{.Server.Version}}"]).strip(),
+        "Docker Compose": _saida(["docker", "compose", "version", "--short"]).strip(),
+        "Python": platform.python_version()}
+
+
 def mostrar(itens: list[Item]) -> None:
     largura = max(len(i.nome) for i in itens)
     for i in itens:
         print(f"{'ok   ' if i.ok else 'FALHA'} {i.nome:{largura}}  {i.valor}"
               + ("" if i.ok else f"  (esperado: {i.esperado})"), flush=True)
+
+
+def faltas(itens: list[Item]) -> str:
+    """O que reprovou e como corrigir. Vazio se esta tudo certo."""
+    return "\n".join(f"- {i.nome}: {i.valor}. {i.o_que_fazer}" for i in itens if not i.ok)
 
 
 def _uma_vez(ler: Callable[[], Any]) -> Callable[[], Any]:

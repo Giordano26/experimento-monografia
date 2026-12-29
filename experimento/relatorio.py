@@ -112,7 +112,7 @@ def _cabecalho(qual: int | str, chamadas: list[_Chamada], hash_: str) -> str:
     horas = sum((c.fim - c.inicio).total_seconds() for c in completas) / 3600
     fim = f"{chamadas[-1].fim:%d/%m/%Y %H:%M}" if chamadas[-1].fim else "sem aviso (queda ou janela fechada)"
     texto = (f"# Bateria {qual}\nInício: {chamadas[0].inicio:%d/%m/%Y %H:%M} | Fim: {fim} | "
-             f"Horas: {_n(horas)} em {len(chamadas)} chamada(s) | Hash: {hash_}")
+             f"Horas: {numero(horas)} em {len(chamadas)} chamada(s) | Hash: {hash_}")
     if len(completas) < len(chamadas):
         texto += (f"\n\n{len(chamadas) - len(completas)} chamada(s) acabaram sem aviso. "
                   "O tempo delas não entra nas horas.")
@@ -123,7 +123,7 @@ def _resumo(campanha: Campanha, testes: list[Planejado], lidas: Mapping[str, lis
             tentativas: list[tuple[Planejado, Tentativa]]) -> str:
     situacoes = Counter(campanha.situacao(lidas[t.id]) for t in testes)
     refeitos = sum(sum(a.conta for a in lidas[t.id]) > 1 for t in testes)
-    texto = "## Resumo\n" + _tabela(
+    texto = "## Resumo\n" + tabela(
         ["Planejados", "Válidos", "Refeitos", "Falharam", "Pendentes para a bateria extra"],
         [[len(testes), situacoes[Situacao.VALIDO], refeitos, situacoes[Situacao.FALHOU],
           situacoes[Situacao.PENDENTE] + situacoes[Situacao.REFAZER]]])
@@ -144,7 +144,7 @@ def _interrupcoes(campanha: Campanha, diario: Sequence[dict[str, Any]], chamadas
     vezes = Counter(pasta.rpartition("-")[0] for pasta in pastas + campanha.em_andamento())
     linhas = [[t.combinacao, t.cenario, vezes[t.id]] for t in testes if vezes[t.id]]
     linhas += [["referência da noite", id_, n] for id_, n in vezes.items() if id_.startswith(f"ref-b{qual}-")]
-    return "## Interrupções\n" + (_tabela(["Combinação", "Cenário", "Vezes"], linhas) if linhas else "Nenhuma.")
+    return "## Interrupções\n" + (tabela(["Combinação", "Cenário", "Vezes"], linhas) if linhas else "Nenhuma.")
 
 
 def _referencias(feitas: list[Tentativa], da_preparacao: Mapping[str, float], diario: Sequence[dict[str, Any]],
@@ -158,9 +158,9 @@ def _referencias(feitas: list[Tentativa], da_preparacao: Mapping[str, float], di
         achados = conferencia.problemas(r, medidas, da_preparacao, config)
         momento = "fim" if m["idTeste"].startswith(f"ref-b{qual}-fim.") else "ini"
         celulas.setdefault((m["combinacao"], momento), []).append(
-            f"{_n(medidas[metrica])} ({quando:%d/%m %H:%M}{', fora' if achados else ''})")
+            f"{numero(medidas[metrica])} ({quando:%d/%m %H:%M}{', fora' if achados else ''})")
         fora += [f"- {m['idTeste']}, {quando:%d/%m %H:%M}: {p}" for p in achados]
-    y_min = _n(config["conferencia"]["s0_base_y_min"], 2)
+    y_min = numero(config["conferencia"]["s0_base_y_min"], 2)
     linhas = []
     for (combinacao, cenario), nome, extra in (
             (conferencia.LATENCIA, "p50 em ms", f"; y ≥ {y_min}"), (conferencia.VAZAO, "vazão útil por s", "")):
@@ -169,8 +169,8 @@ def _referencias(feitas: list[Tentativa], da_preparacao: Mapping[str, float], di
         linhas.append([f"`{combinacao}` em {cenario}: {nome}",
                        "; ".join(celulas.get((combinacao, "ini"), [])) or "não rodou",
                        fim if combinacao == conferencia.VAZAO[0] else "não se repete",
-                       _n(valor), f"{_n(minimo)} a {_n(maximo)}{extra}"])
-    texto = "## Referências\n" + _tabela(["Teste", "Início da noite", "Fim", "Valor da preparação", "Faixa"], linhas)
+                       numero(valor), f"{numero(minimo)} a {numero(maximo)}{extra}"])
+    texto = "## Referências\n" + tabela(["Teste", "Início da noite", "Fim", "Valor da preparação", "Faixa"], linhas)
     if fora:
         texto += "\n\nFora da faixa:\n" + "\n".join(fora)
     if any(f"ref-b{qual}-fim." in linha for linha in fora):
@@ -190,8 +190,8 @@ def _invalidos(gravadas: list[tuple[Planejado, Tentativa]], todos: list[Planejad
     na_campanha = Counter((t.combinacao, t.cenario) for t in todos for a in lidas[t.id] if a.conta and not a.valida)
     contagem = [[combinacao, cenario, n, na_campanha[combinacao, cenario]]
                 for (combinacao, cenario), n in sorted(aqui.items())]
-    texto = ("## Inválidos\n" + _tabela(["Teste", "Tentativa", "Critério", "Valor"], linhas) + "\n\n"
-             + _tabela(["Combinação", "Cenário", "Nesta bateria", "Na campanha até agora"], contagem))
+    texto = ("## Inválidos\n" + tabela(["Teste", "Tentativa", "Critério", "Valor"], linhas) + "\n\n"
+             + tabela(["Combinação", "Cenário", "Nesta bateria", "Na campanha até agora"], contagem))
     for combinacao, cenario, _, total in contagem:
         if total >= criterios.RELATORIO_INVALIDOS_AVISO:
             texto += (f"\n\n**AVISO:** {total} inválidos em `{combinacao}` no cenário {cenario}. "
@@ -203,22 +203,22 @@ def _saude(gravadas: list[tuple[Planejado, Tentativa]], config: dict[str, Any]) 
     if not gravadas:
         return "## Saúde\nNenhum teste gravado."
     feitas = [(f"{t.id}, tentativa {a.numero}", a.manifesto["validade"],
-               *_recursos(a, config["cenarios"][t.cenario]["coorte"])) for t, a in gravadas]
+               *recursos(a, config["cenarios"][t.cenario]["coorte"])) for t, a in gravadas]
 
     def valores(criterio: str) -> list[Any]:
         return [validade["criterios"][criterio]["valor"] for _, validade, _, _ in feitas]
 
     def cpu_max(parte: str) -> str:
-        maior = _maior(cpu.get(parte) for _, _, cpu, _ in feitas)
-        return f"{PARTES[parte]} {_n(maior, 0)}" + ("" if maior is None else "%")
+        maximo = maior(cpu.get(parte) for _, _, cpu, _ in feitas)
+        return f"{PARTES[parte]} {numero(maximo, 0)}" + ("" if maximo is None else "%")
 
     def memoria_max(parte: str) -> str:
         limite_mb = configuracao.em_mb(config["recursos"][parte]["memoria"])
-        return f"{PARTES[parte]} {_n(_maior(memoria.get(parte) for *_, memoria in feitas), 0)} MB de {limite_mb:.0f}"
+        return f"{PARTES[parte]} {numero(maior(memoria.get(parte) for *_, memoria in feitas), 0)} MB de {limite_mb:.0f}"
 
     little = max(((abs(v["amostrado"] - v["dosRegistros"]), v["dosRegistros"]) for v in valores("VAL14")
                   if None not in v.values()), default=None)
-    inacessivel = _maior(valores("VAL09"))
+    inacessivel = maior(valores("VAL09"))
     alertas = []
     for nome, validade, _, memoria in feitas:
         alertas += [f"- {nome}: {alerta}" for alerta in validade["alertas"]]
@@ -227,21 +227,21 @@ def _saude(gravadas: list[tuple[Planejado, Tentativa]], config: dict[str, Any]) 
             if pct >= criterios.RELATORIO_MEMORIA_MAX_PCT:
                 alertas.append(f"- {nome}: memória de {PARTES[parte]} em {pct:.0f}% do limite")
     linha = [
-        f"{_n(_maior(v['p99Ms'] for v in valores('VAL02')))} ms",
+        f"{numero(maior(v['p99Ms'] for v in valores('VAL02')))} ms",
         "; ".join(cpu_max(parte) for parte in PARTES),
         "; ".join(memoria_max(parte) for parte in COM_LIMITE_DE_MEMORIA),
-        "sem medida" if little is None else f"{_n(little[0])} threads, em {_n(little[1])}",
-        f"{_n(_maior(v['amplitudeMs'] for v in valores('VAL11')))} ms",
-        "sem medida" if inacessivel is None else f"{_n(100 * inacessivel, 3)}%",
+        "sem medida" if little is None else f"{numero(little[0])} threads, em {numero(little[1])}",
+        f"{numero(maior(v['amplitudeMs'] for v in valores('VAL11')))} ms",
+        "sem medida" if inacessivel is None else f"{numero(100 * inacessivel, 3)}%",
         len(alertas)]
-    texto = "## Saúde\n" + _tabela(
+    texto = "## Saúde\n" + tabela(
         ["Atraso de envio p99 máx", "CPU máx por parte", "Memória máx de C e do k6", "Little: maior diferença",
          "Relógio: maior variação", "`C_INACESSIVEL`: maior fração", "Alertas"], [linha])
     texto += "\n\nCPU: média na janela de cada teste, em % da cota. Entram os testes válidos e os inválidos."
     return texto + ("\n\nAlertas:\n" + "\n".join(alertas) if alertas else "")
 
 
-def _recursos(a: Tentativa, coorte: Sequence[float]) -> tuple[dict[str, float], dict[str, float]]:
+def recursos(a: Tentativa, coorte: Sequence[float]) -> tuple[dict[str, float], dict[str, float]]:
     """CPU media na janela, em % da cota, e pico de memoria no teste, em MB, de cada parte."""
     inicio, fim = (a.manifesto["t0Ns"] + round(s * S) for s in coorte)
     cpu: dict[str, list[float]] = {}
@@ -259,7 +259,7 @@ def _invariantes(tentativas: list[Tentativa]) -> str:
     total = Counter()
     for a in tentativas:
         total.update(a.manifesto["invariantes"])
-    texto = "## Invariantes\n" + _tabela(["Duplicidade", 'Falso "não cobrado"'],
+    texto = "## Invariantes\n" + tabela(["Duplicidade", 'Falso "não cobrado"'],
                                          [[total["duplicidade"], total["falsoNaoCobrado"]]])
     violadas = [f"- {a.manifesto['idTeste']}, tentativa {a.numero}: `{a.violacoes}`" for a in tentativas if a.violacoes]
     return texto + ("\n\n**DEFEITO DE CÓDIGO.** Nenhuma bateria roda.\n" + "\n".join(violadas) if violadas else "")
@@ -270,14 +270,14 @@ def _tempo(campanha: Campanha, config: dict[str, Any], qual: int | str, chamadas
     validos = [a.manifesto for ts in lidas.values() for a in ts if a.valida]
     medido = sum((c.fim - c.inicio).total_seconds() for c in chamadas if c.fim) / 3600
     previsto = "-" if qual == EXTRA else (
-        f"{_n(horas_previstas([t for t in todos if t.bateria == qual], [], preparacao, config))} h")
+        f"{numero(horas_previstas([t for t in todos if t.bateria == qual], [], preparacao, config))} h")
     projecoes = []
     for b in BATERIAS:
         faltam = [t for t in todos if t.bateria == b and campanha.situacao(lidas[t.id]) is Situacao.PENDENTE]
         if b != qual and faltam:
-            projecoes.append(f"bateria {b}: {_n(horas_previstas(faltam, validos, preparacao, config))} h")
-    return ("## Tempo\n" + _tabela(["Previsto", "Medido", "Projeção das próximas"],
-                                   [[previsto, f"{_n(medido)} h", "; ".join(projecoes) or "-"]])
+            projecoes.append(f"bateria {b}: {numero(horas_previstas(faltam, validos, preparacao, config))} h")
+    return ("## Tempo\n" + tabela(["Previsto", "Medido", "Projeção das próximas"],
+                                   [[previsto, f"{numero(medido)} h", "; ".join(projecoes) or "-"]])
             + f"\n\nA projeção usa a maior duração já vista em cada cenário. O limite é de "
               f"{config['limites']['bateria_horas']:g} h por noite.")
 
@@ -296,7 +296,7 @@ def _backup(diario: Sequence[dict[str, Any]], chamadas: list[_Chamada]) -> str:
     if not feitos:
         return "## Backup\nAinda não feito depois desta bateria. Rode `./exp backup`."
     ultimo = feitos[-1]
-    texto = "## Backup\n" + _tabela(["Destino", "Arquivos", "Conferidos"], [[
+    texto = "## Backup\n" + tabela(["Destino", "Arquivos", "Conferidos"], [[
         ultimo["destino"], ultimo["arquivos"] + len(ultimo["falhas"]), ultimo["arquivos"]]])
     if ultimo["falhas"]:
         texto += f"\n\n**BACKUP FALHOU** em {len(ultimo['falhas'])} arquivos. Corrija a causa e rode `./exp backup`."
@@ -307,14 +307,14 @@ def _quando(evento: dict[str, Any]) -> datetime:
     return datetime.fromisoformat(evento["quando"])
 
 
-def _maior(valores: Iterable[float | None]) -> float | None:
+def maior(valores: Iterable[float | None]) -> float | None:
     return max((v for v in valores if v is not None), default=None)
 
 
-def _n(valor: float | None, casas: int = 1) -> str:
+def numero(valor: float | None, casas: int = 1) -> str:
     return "sem medida" if valor is None else f"{valor:.{casas}f}".replace(".", ",")
 
 
-def _tabela(titulos: Sequence[str], linhas: Iterable[Sequence[Any]]) -> str:
+def tabela(titulos: Sequence[str], linhas: Iterable[Sequence[Any]]) -> str:
     return "\n".join("| " + " | ".join(str(c) for c in linha) + " |"
                      for linha in (titulos, ["---"] * len(titulos), *linhas))

@@ -129,7 +129,7 @@ def test_req_e04_quedas_aparecem_por_combinacao_e_cenario(pronta, plano_curto):
 
 
 def test_spec_11_4_saude_mostra_memoria_alta_e_medida_que_falta(pronta, monkeypatch):
-    monkeypatch.setattr(relatorio, "_recursos", lambda *_: ({"gateway": 90.0}, {"adquirente": 2700.0}))
+    monkeypatch.setattr(relatorio, "recursos", lambda *_: ({"gateway": 90.0}, {"adquirente": 2700.0}))
     monkeypatch.setitem(CRITERIOS, "VAL14", {"ok": False, "valor": {"amostrado": None, "dosRegistros": 1.0}})
     pronta.rodar()
     [saude] = celulas(ler(pronta), "Saúde")
