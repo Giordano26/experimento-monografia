@@ -198,3 +198,26 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **CPU no relatório:** a maior média na janela entre os testes, como em VAL13. **Memória:** o maior pico. Entram os testes válidos e os inválidos.
 - **Projeção das próximas baterias:** usa a mesma previsão de REQ-E08 (a maior duração já vista), mais a conferência e a reserva final. Tende a sobrar.
 - **O relatório é gerado depois do backup,** porque mostra o resultado dele. A cópia do relatório só vai no backup seguinte. `./exp relatorio bateria N` o refaz a partir dos dados.
+
+## 29/12/2026: fase 12
+
+- **Módulos `calibracao.py` e `relatorio_preparacao.py`** não estão na lista da SPEC 13. `calibracao.py` diz quais testes a preparação faz e calcula x, δ, referências e durações. `preparacao.py` decide a ordem, a queda e o recomeço.
+- **A preparação tem pasta e diário próprios,** em `preparacao/`, com o mesmo formato da campanha. Motivo: nenhum teste dela pode ser confundido com dado (REQ-P02), e `--do-zero` move tudo de uma vez.
+- **`calibracao.json` nasce no início, com `completa` falso,** mais o commit, os hashes e os IDs das imagens. É com isso que se percebe mudança no meio (REQ-P06). O x entra depois do passo 3; o resto, no fim.
+- **O projeto é conferido antes de cada teste,** como na bateria. Se mudou, a preparação para. O git também tem de estar limpo para começar, porque o commit identifica o que foi medido.
+- **Máquina reprovada no passo 1 para a preparação.** A SPEC não diz se ela segue. Motivo: seriam 90 minutos de medidas suspeitas. O relatório sai com o motivo.
+- **Sem as três medidas válidas de x, os passos 4 a 6 não rodam.** REQ-P05 diz que o programa segue, mas eles usam o x medido (REQ-F02). Rodar com outro x obrigaria a refazê-los.
+- **`base` em S0 (passo 4) também é obrigatório para a preparação ficar completa.** Motivo: dele sai a referência de p50 da conferência da noite (REQ-P01). Os outros 13 testes do passo 4 podem ficar sem tentativa válida: vão para "fora da faixa".
+- **Uma tentativa a mais por chamada** (REQ-P06) só para teste obrigatório que já gastou as duas.
+- **Violação de invariante continua a parar a preparação a cada chamada.** Só `--do-zero` recomeça, depois da correção.
+- **Se B, C ou k6 cair, a preparação para,** sem repetir sozinha como a bateria. Motivo: o autor está por perto. Rodar o comando de novo continua, e a queda não gasta tentativa.
+- **O vigia (REQ-P04):** depois da confirmação, quem roda os passos é um processo filho. O processo do terminal só espera e segura a trava de instância única. No passo 6, o filho mata os contêineres e a si mesmo com `SIGKILL`, e o vigia cria outro, que lê tudo do disco. A SPEC diz que o vigia "é aberto por `preparar`"; aqui ele é o próprio `preparar`. Motivo: se morresse o processo do terminal, o Ubuntu devolveria a linha de comando, e o resto rodaria sem controle por Ctrl+C.
+- **O vigia refaz só a queda de propósito, uma vez.** Outra morte aparece como erro. Ele espera 5 s antes (`PREPARACAO_VIGIA_ESPERA_S`), para o Docker acabar de matar os contêineres.
+- **A queda ocorre na metade da carga,** pela duração do reinício medida no passo 4.
+- **Consultas:** no passo 2, vão a `GET /saude` de C, como na fase 2, e C está em drenagem. No passo 3 não há consultas, porque elas não chegam a C nos testes de verdade.
+- **O passo 2 não tem aquecimento.** A SPEC só o pede no passo 3, onde ele tem a mesma carga da medida (1,4x). Os dois usam o x nominal, porque o medido ainda não existe.
+- **Dos registros do gerador só fica o manifesto, com as medidas.** A SPEC 8.4 manda descartar os registros.
+- **x é arredondado para baixo até o inteiro.** `xReqS` é inteiro no exemplo da SPEC 7.4.
+- **Relatório:** a máquina reprovada e o teste inválido que foi refeito com sucesso também aparecem na seção 0. As duas linhas de títulos das tabelas 4 e 7 do molde viraram uma. A coluna "Tempo médio de C" mostra o trecho mais distante do nominal. O teste sem tentativa válida entra na tabela com a última.
+- **O relatório troca a pasta do autor por `~`,** para não levar dado pessoal.
+- **A preparação não faz backup.** A SPEC só o pede na bateria. `./exp backup` já a inclui.
