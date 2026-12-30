@@ -76,6 +76,22 @@ def tempo_de_recuperacao_s(pagamentos: pd.DataFrame, janela: Janela, slo_ms: flo
     return None
 
 
+def no_tempo(dados: dict[str, pd.DataFrame], manifesto: dict[str, Any], config: dict[str, Any]) -> pd.DataFrame:
+    """Threads, fila e fracao de sucesso no prazo em grupos de 5 s, do instante 0 ao fim da carga (Fig. 0 e Fig. 4)."""
+    janela = janela_ns(manifesto["t0Ns"], 0, config["cenarios"][manifesto["cenario"]]["fases"][-1][1])
+
+    def grupo_s(instantes: pd.Series) -> pd.Series:
+        passo = criterios.RECUPERACAO_GRUPO_S
+        return ((instantes - janela[0]) // (passo * S) * passo).rename("t_s")
+
+    amostras = na_janela(dados["b_amostras"], janela, "t_ns")
+    pagamentos = na_janela(dados["a_pagamentos"], janela)
+    sucesso = categorias(pagamentos, config["metrica"]["slo_ms"]) == "SUCESSO"
+    de_b = amostras.groupby(grupo_s(amostras["t_ns"]))[["threadsOcupadas", "filaTomcat"]].mean()
+    return de_b.rename(columns={"threadsOcupadas": "threads", "filaTomcat": "fila"}).join(
+        sucesso.groupby(grupo_s(pagamentos["planejado_ns"])).mean().rename("sucesso"), how="outer").reset_index()
+
+
 def calcular(dados: dict[str, pd.DataFrame], manifesto: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
     """As metricas da SPEC 9.2, na coorte do cenario. As duas invariantes ficam em `reconciliacao`."""
     cenario = config["cenarios"][manifesto["cenario"]]

@@ -1,7 +1,7 @@
 """A tabela de medidas da campanha, e as contas comuns a toda comparacao (SPEC 9.6)."""
 
 import statistics
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -9,7 +9,7 @@ import pandas as pd
 
 from analise import metricas
 from experimento import criterios, plano
-from experimento.campanha import Campanha, Tentativa
+from experimento.campanha import Tentativa
 
 Medir = Callable[[Tentativa, dict[str, Any]], dict[str, Any]]
 
@@ -18,14 +18,22 @@ def medir_do_disco(tentativa: Tentativa, config: dict[str, Any]) -> dict[str, An
     return metricas.calcular(metricas.ler_teste(tentativa.pasta), tentativa.manifesto, config)
 
 
-def carregar(campanha: Campanha, config: dict[str, Any], medir: Medir = medir_do_disco) -> pd.DataFrame:
+def valida(tentativas: Iterable[Tentativa]) -> Tentativa | None:
+    return next((t for t in tentativas if t.valida), None)
+
+
+def carregar(lidas: Mapping[str, Sequence[Tentativa]], config: dict[str, Any],
+             medir: Medir = medir_do_disco) -> pd.DataFrame:
     """Uma linha por teste valido, na ordem do plano. A complementar leva a rodada daquela noite (REQ-N08)."""
     linhas = []
     for t in plano.gerar(config):
-        valida = next((v for v in campanha.tentativas(t.id) if v.valida), None)
-        if valida:
+        if feita := valida(lidas[t.id]):
+            m = feita.manifesto
             linhas.append({"teste": t.id, "bateria": t.bateria, "rodada": t.rodada or t.bateria,
-                           "combinacao": t.combinacao, "cenario": t.cenario} | medir(valida, config))
+                           "combinacao": t.combinacao, "cenario": t.cenario, "tentativa": feita.numero,
+                           "posicao": m["posicaoNaCombinacao"],
+                           "anterior": "B recriado" if m["reiniciouB"] else m["testeAnterior"].rpartition(".")[2]}
+                          | medir(feita, config))
     return pd.DataFrame(linhas)
 
 
@@ -80,6 +88,15 @@ class Medidas:
 
     def medias(self, metrica: str, cenario: str, combinacoes: Sequence[str]) -> dict[str, float]:
         return {c: statistics.fmean(v) for c, v in self.valores(metrica, cenario, combinacoes).items()}
+
+    def resumo(self, metrica: str, cenario: str, combinacoes: Sequence[str]) -> list[dict[str, Any]]:
+        """Media, minimo e maximo de cada combinacao, nas rodadas comuns. Vazio se forem menos de 3."""
+        rodadas = self.comuns(cenario, combinacoes)
+        if len(rodadas) < criterios.RODADAS_MIN:
+            return []
+        valores = self.valores(metrica, cenario, combinacoes)
+        return [{"cenario": cenario, "combinacao": c, "n": len(rodadas), "rodadas": " ".join(map(str, rodadas)),
+                 "media": statistics.fmean(v), "min": min(v), "max": max(v)} for c, v in valores.items()]
 
     def recuperacoes(self, cenario: str, combinacoes: Sequence[str]) -> dict[str, list[float]]:
         """"Nao voltou" vira infinito so para comparar. Nunca entra em media (SPEC 9.2)."""

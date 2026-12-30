@@ -86,6 +86,13 @@ class Linha:
     def limiar_pct(self, config: dict[str, Any]) -> int:
         return configuracao.combinacao(config, self.cb)[1]["gateway"]["circuit_breaker"]["limiar_pct"]
 
+    def limiar_e_erro(self, config: dict[str, Any]) -> str:
+        """Vai junto de todo texto sobre o circuit breaker (REQ-N14)."""
+        erro_pct = 100 * config["cenarios"][self.cenario].get("c", {}).get("erro", 0)
+        if not erro_pct:
+            return "sem erro injetado em C"
+        return f"com limiar {'abaixo' if self.limiar_pct(config) < erro_pct else 'acima'} da taxa de erro"
+
 
 SC4_COM_50 = Linha("SC4", "cb@50")
 LINHAS = (*(Linha(c) for c in configuracao.CENARIOS_DA_MATRIZ), SC4_COM_50)
@@ -158,7 +165,8 @@ def _comparar(medidas: Medidas, linha: Linha, nomes: list[str], conta: Any, delt
     da_linha = linha.rodadas(medidas)
     avaliacao = avaliar(da_linha, conta)
     comuns = da_linha.comuns(linha.cenario, nomes)
-    comum = {"cenario": linha.cenario, "limiar_cb_pct": linha.limiar_pct(config), "delta": delta,
+    comum = {"cenario": linha.cenario, "limiar_cb_pct": linha.limiar_pct(config),
+             "limiar_e_erro": linha.limiar_e_erro(config), "delta": delta,
              "n": len(comuns), "rodadas": " ".join(map(str, comuns))}
     valores = da_linha.valores("y", linha.cenario, nomes) if avaliacao.com_todas is not None else None
     return comum, valores, avaliacao

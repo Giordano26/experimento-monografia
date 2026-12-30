@@ -170,3 +170,16 @@ def test_spec_7_4_ler_teste_devolve_os_oito_arquivos_com_vazio_como_texto(tmp_pa
     assert set(lidos) == set(dados)
     for nome in ("a_pagamentos", "b_requisicoes", "b_banco", "c_chamadas"):
         pd.testing.assert_frame_equal(lidos[nome], dados[nome], check_dtype=False)
+
+
+def test_spec_9_9_no_tempo_em_grupos_de_5_s_do_instante_0_ao_fim_da_carga():
+    dados, manifesto = sintetico.montar("SC1", "base")
+    b, a = dados["b_amostras"], dados["a_pagamentos"]
+    b["threadsOcupadas"], b["filaTomcat"] = 7, 0
+    b.loc[(b["t_ns"] >= sintetico.T0 + 10 * sintetico.S) & (b["t_ns"] < sintetico.T0 + 15 * sintetico.S), "filaTomcat"] = 40
+    a.loc[(a["planejado_ns"] >= sintetico.T0 + 20 * sintetico.S) & (a["planejado_ns"] < sintetico.T0 + 25 * sintetico.S), "http"] = 202
+    tempo = metricas.no_tempo(dados, manifesto, sintetico.CONFIG).set_index("t_s")
+    assert list(tempo.index) == list(range(0, 240, 5))
+    assert set(tempo["threads"]) == {7}
+    assert tempo["fila"][tempo["fila"] > 0].to_dict() == {10: 40}
+    assert tempo["sucesso"][tempo["sucesso"] < 1].to_dict() == {20: 0}
