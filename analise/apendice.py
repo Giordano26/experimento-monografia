@@ -8,7 +8,7 @@ import pandas as pd
 
 from analise.calculos import Resultados
 from analise.medidas import Medir, dif
-from experimento import criterios, plano
+from experimento import criterios, liberacao, plano
 from experimento.campanha import Campanha, Situacao, Tentativa
 from experimento.plano import BATERIAS, RODADA_DIVIDIDA, Planejado
 from experimento.relatorio import numero, tabela
@@ -25,6 +25,8 @@ def fazer(campanha: Campanha, lidas: Lidas, r: Resultados, medir: Medir) -> tupl
     falhou = [t.id for t in testes if campanha.situacao(lidas[t.id]) is Situacao.FALHOU]
     com_problema = celulas[(celulas["invalidos"] > 0) | (celulas["falhou"] > 0)]
     partes = [
+        "## Configuração",
+        _texto_da_configuracao(campanha, r),
         "## Validade e refações",
         f"Planejados: {len(testes)}. Válidos: {celulas['validos'].sum()}. Refeitos: {celulas['refeitos'].sum()}. "
         f"FALHOU: {len(falhou)}{' (' + ', '.join(falhou) + ')' if falhou else ''}. "
@@ -45,6 +47,13 @@ def fazer(campanha: Campanha, lidas: Lidas, r: Resultados, medir: Medir) -> tupl
     csvs = {"apendice_celulas": celulas, "apendice_invalidos": invalidos, "apendice_noite": noite,
             "apendice_ordem": ordem}
     return csvs, "\n\n".join(p for p in partes if p)
+
+
+def _texto_da_configuracao(campanha: Campanha, r: Resultados) -> str:
+    texto = f"x = {numero(r.x, 0)} pagamentos/s. δ = {numero(r.delta, 2)}."
+    if liberada := liberacao.liberada(campanha.pasta):
+        texto += f" Commit liberado: `{liberada['commit']}`. Hash da configuração: `{liberada['hash']}`."
+    return texto
 
 
 def _celulas(campanha: Campanha, testes: Sequence[Planejado], lidas: Lidas) -> pd.DataFrame:

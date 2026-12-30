@@ -85,6 +85,10 @@ def rodar(campanha: Campanha, config: dict[str, Any], saida: Path, parcial: bool
     if not any(t.valida for ts in lidas.values() for t in ts):
         raise Recusa("Ainda nao ha teste valido.\nProximo passo: ./exp status")
     conferir_afirmacoes(SAIDAS)
+    mudou = liberacao.mudou_para_a_analise(campanha.pasta)
+    if mudou:
+        print(f"ATENCAO: mudou depois da campanha: {', '.join(mudou)}. Estes resultados nao sao os da configuracao "
+              "liberada.\nProximo passo: desfaca a mudanca e rode ./exp analisar de novo.", flush=True)
     if faltam:
         campanha.registrar("analise_parcial", faltam=faltam)
     marca = MARCA if faltam else ""
@@ -94,7 +98,7 @@ def rodar(campanha: Campanha, config: dict[str, Any], saida: Path, parcial: bool
     r = calculos.calcular(campanha, lidas, config, medir)
     tempo = _no_tempo(lidas, config, medir_no_tempo)
     print("Escrevendo figuras e tabelas...", flush=True)
-    _Escritor(pasta, marca).escrever(r, tempo, *apendice.fazer(campanha, lidas, r, medir))
+    _Escritor(pasta, marca, mudou).escrever(r, tempo, *apendice.fazer(campanha, lidas, r, medir))
     return pasta
 
 
@@ -119,8 +123,10 @@ def _no_tempo(lidas: Mapping[str, Sequence[Tentativa]], config: dict[str, Any], 
 
 
 class _Escritor:
-    def __init__(self, pasta: Path, marca: str) -> None:
+    def __init__(self, pasta: Path, marca: str, mudou: Sequence[str]) -> None:
         self._pasta, self._marca = pasta, marca
+        self._aviso = (f"**ATENÇÃO: mudou depois da campanha: {', '.join(mudou)}. Estes resultados não são os da "
+                       "configuração liberada.**\n\n") if mudou else ""
 
     def escrever(self, r: Resultados, tempo: pd.DataFrame, csvs_do_apendice: dict[str, pd.DataFrame],
                  texto_do_apendice: str) -> None:
@@ -155,7 +161,7 @@ class _Escritor:
 
     def _md(self, nome: str, titulo: str, texto: str) -> None:
         marca = f"{self._marca}: " if self._marca else ""
-        self._arquivo(nome, "md").write_text(f"# {marca}{titulo}\n\n{texto}\n", encoding="utf-8")
+        self._arquivo(nome, "md").write_text(f"# {marca}{titulo}\n\n{self._aviso}{texto}\n", encoding="utf-8")
 
 
 def _cabeca(s: Saida) -> str:

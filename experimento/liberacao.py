@@ -12,6 +12,7 @@ from experimento.campanha import Campanha
 from experimento.travas import Recusa
 
 ARQUIVOS_DA_MEDICAO = ("config.yml", "compose.yml", "gerador/gerador.js", "experimento/criterios.py")  # REQ-P01
+ARQUIVOS_DA_ANALISE = ("config.yml", "experimento/criterios.py")
 CALIBRACAO, PLANO, LIBERACAO = "calibracao.json", "plano.csv", "liberacao.json"
 NOVA_CAMPANHA = "Isso muda a medicao: exige nova versao da spec, nova campanha e nova preparacao (REQ-X03)."
 
@@ -148,10 +149,24 @@ def _mudou_na_medicao(pasta: Path, config: dict[str, Any], projeto: Projeto, cal
     mudou = arquivos_e_imagens_mudados(projeto, calibracao)
     if (pasta / PLANO).read_text(encoding="utf-8") != plano.para_csv(plano.gerar(config)):
         mudou.append(f"{PLANO} (nao e o que o config.yml gera)")
+    return mudou + _calibracao_mudada(pasta)
+
+
+def sha256_da_analise() -> dict[str, str]:
+    return {nome: _sha256((configuracao.RAIZ / nome).read_bytes()) for nome in ARQUIVOS_DA_ANALISE}
+
+
+def mudou_para_a_analise(pasta: Path) -> list[str]:
+    """O que muda y, r ou as classes e nao e mais o que a campanha usou. Nao precisa do Docker nem do mesmo commit."""
+    guardados = json.loads((pasta / CALIBRACAO).read_text(encoding="utf-8"))["sha256"]
+    mudou = [nome for nome, sha256 in sha256_da_analise().items() if sha256 != guardados[nome]]
+    return mudou + _calibracao_mudada(pasta)
+
+
+def _calibracao_mudada(pasta: Path) -> list[str]:
     liberacao = liberada(pasta)
-    if liberacao and liberacao["sha256Calibracao"] != _sha256((pasta / CALIBRACAO).read_bytes()):
-        mudou.append(CALIBRACAO)
-    return mudou
+    mudou = liberacao and liberacao["sha256Calibracao"] != _sha256((pasta / CALIBRACAO).read_bytes())
+    return [CALIBRACAO] if mudou else []
 
 
 def _lista(itens: list[str] | tuple[str, ...]) -> str:

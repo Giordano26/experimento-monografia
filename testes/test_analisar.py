@@ -1,5 +1,6 @@
 """./exp analisar: figuras, tabelas e apendice, com a campanha sintetica (SPEC 9.9)."""
 
+import hashlib
 import json
 import re
 import shutil
@@ -180,6 +181,34 @@ def test_tab6_o_modulo_nao_quebra_a_tabela(saida):
 def test_req_n10_numeros_das_figuras_com_virgula():
     _, eixos = figuras.nova(1, 1, (3, 2))
     assert eixos[0, 0].yaxis.get_major_formatter()(0.25, 0) == "0,25"
+
+
+# --- REQ-F03: a analise com a configuracao da campanha ---
+
+def test_req_f03_o_apendice_diz_com_que_configuracao_a_campanha_rodou(saida):
+    apendice = texto(saida, "apendice.md")
+    assert "x = 283" in apendice and "δ = 0,05" in apendice and "c" * 40 in apendice and "h" * 64 in apendice
+    assert not any("ATENÇÃO" in texto(saida, f"{nome}.md") for nome in ("figuras", "tabelas", "apendice"))
+
+
+@pytest.mark.parametrize("arquivo", ["config.yml", "experimento/criterios.py", "calibracao.json"])
+def test_req_f03_configuracao_mudada_depois_da_campanha_sai_em_destaque(campanha, tmp_path, capsys, arquivo):
+    mudada = Campanha(tmp_path / "c", 2)
+    shutil.copytree(campanha.pasta, mudada.pasta)
+    calibracao = json.loads((mudada.pasta / "calibracao.json").read_text())
+    if arquivo == "calibracao.json":
+        calibracao["delta"] = 0.06
+    else:
+        calibracao["sha256"][arquivo] = "0" * 64
+        liberacao = json.loads((mudada.pasta / "liberacao.json").read_text())
+        nova = json.dumps(calibracao)
+        liberacao["sha256Calibracao"] = hashlib.sha256(nova.encode()).hexdigest()
+        (mudada.pasta / "liberacao.json").write_text(json.dumps(liberacao))
+    (mudada.pasta / "calibracao.json").write_text(json.dumps(calibracao))
+    pasta = rodar(mudada, tmp_path / "s")
+    assert "ATENCAO" in (tela := capsys.readouterr().out) and arquivo in tela
+    for nome in ("figuras", "tabelas", "apendice"):
+        assert "ATENÇÃO" in texto(pasta, f"{nome}.md") and arquivo in texto(pasta, f"{nome}.md")
 
 
 # --- REQ-N14 ---

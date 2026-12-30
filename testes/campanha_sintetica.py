@@ -3,6 +3,7 @@
 Nao e dado. Quem usa troca alguns valores e confere o que muda.
 """
 
+import hashlib
 import json
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -11,7 +12,7 @@ from typing import Any
 import pandas as pd
 
 from bateria_simulada import CONFIG, PLANO, SEM_VIOLACAO
-from experimento import configuracao
+from experimento import configuracao, liberacao
 from experimento.campanha import Campanha, Tentativa
 from experimento.execucao import Teste
 from experimento.plano import BATERIAS, para_csv
@@ -107,7 +108,11 @@ def gravar(pasta: Path, falhou: Callable[[Teste], bool] = lambda t: False,
     """A campanha em disco, com hashes. As medidas vao em um arquivo so, que `medir` le."""
     campanha = Campanha(pasta, CONFIG["limites"]["max_refacoes"])
     pasta.mkdir(parents=True, exist_ok=True)
-    (pasta / "calibracao.json").write_text(json.dumps({"completa": True, "x": X, "delta": DELTA}))
+    calibracao = json.dumps({"completa": True, "x": X, "delta": DELTA, "sha256": liberacao.sha256_da_analise()})
+    (pasta / "calibracao.json").write_text(calibracao)
+    (pasta / "liberacao.json").write_text(json.dumps({
+        "hash": "h" * 64, "commit": "c" * 40,
+        "sha256Calibracao": hashlib.sha256(calibracao.encode()).hexdigest()}))
     (pasta / "plano.csv").write_text(para_csv(PLANO))
     for b in baterias:
         for momento, combinacao, cenario in (("ini", "base", "S0"), ("ini", "blk", "SA1"), ("fim", "blk", "SA1")):
