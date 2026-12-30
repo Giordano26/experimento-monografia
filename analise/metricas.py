@@ -107,7 +107,8 @@ def calcular(dados: dict[str, pd.DataFrame], manifesto: dict[str, Any], config: 
     latencia_ms = (com_200["recebido_ns"] - com_200["planejado_ns"]) / MS
 
     chamadas = dados["c_chamadas"]
-    chamadas_na_janela = na_janela(chamadas[chamadas["drenagem"] == 0], coorte, "chegada_ns")
+    antes_da_drenagem = chamadas[chamadas["drenagem"] == 0]
+    chamadas_na_janela = na_janela(antes_da_drenagem, coorte, "chegada_ns")
 
     b = dados["b_requisicoes"]
     # Quem saiu de B depois do inicio da drenagem teve C a 1 ms, e nao no tempo do cenario.
@@ -120,6 +121,7 @@ def calcular(dados: dict[str, pd.DataFrame], manifesto: dict[str, Any], config: 
         "categorias": categoria.value_counts(normalize=True).to_dict(),
         "y": float((categoria == "SUCESSO").mean()),
         "vazao_util": float((categoria == "SUCESSO").sum() / duracao_s),
+        "vazao_de_c": len(na_janela(antes_da_drenagem, coorte, "fim_ns")) / duracao_s,
         "r": float(reconciliacao.sem_confirmacao(pagamentos, chamadas).mean()),
         "latencia_p50_ms": float(latencia_ms.quantile(0.50)),
         "latencia_p95_ms": float(latencia_ms.quantile(0.95)),

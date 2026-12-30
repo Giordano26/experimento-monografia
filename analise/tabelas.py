@@ -25,8 +25,9 @@ def _n(valor: float | None, casas: int = 2) -> str:
     return VAZIO if valor is None or math.isnan(valor) else numero(valor, casas)
 
 
-def _com_faixa(linha: dict[str, Any] | None) -> str:
-    return VAZIO if linha is None else f"{_n(linha['media'])} ({_n(linha['min'])}–{_n(linha['max'])})"
+def _com_faixa(linha: dict[str, Any] | None, casas: int = 2) -> str:
+    return VAZIO if linha is None else (
+        f"{_n(linha['media'], casas)} ({_n(linha['min'], casas)}–{_n(linha['max'], casas)})")
 
 
 def _matriz(r: Resultados, metrica: str, cenarios: Sequence[str],
@@ -42,9 +43,12 @@ def _matriz(r: Resultados, metrica: str, cenarios: Sequence[str],
 def tab1(r: Resultados) -> Feita:
     def celula(linha: dict[str, Any] | None) -> str:
         return VAZIO if linha is None else f"{_n(linha['media'])} ({_n(linha['max'] - linha['min'])})"
-    dados, texto = _matriz(r, "y", CENARIOS, celula)
+    y, texto_y = _matriz(r, "y", CENARIOS, celula)
+    vazao, texto_vazao = _matriz(r, "vazao_de_c", ("S0", "SC1"), lambda linha: _com_faixa(linha, 0))
+    dados = pd.concat([y.assign(medida="y"), vazao.assign(medida="vazao_de_c")], ignore_index=True)
     dados["amplitude"] = dados["max"] - dados["min"]
-    return dados, f"Média de y e, entre parênteses, a amplitude (máximo − mínimo).\n\n{texto}"
+    return dados, (f"Média de y e, entre parênteses, a amplitude (máximo − mínimo).\n\n{texto_y}\n\n"
+                   f"Vazão de C, em atendimentos terminados por segundo: média (mínimo–máximo).\n\n{texto_vazao}")
 
 
 def tab2(r: Resultados) -> Feita:

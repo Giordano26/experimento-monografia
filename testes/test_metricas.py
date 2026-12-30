@@ -135,6 +135,19 @@ def test_spec_9_2_pressao_e_amplificacao_contam_as_repeticoes_e_nao_a_drenagem()
     assert depois["pressao"] == pytest.approx(1.4 * antes["pressao"], rel=0.001)
 
 
+def test_af2_vazao_de_c_conta_o_que_terminou_na_janela_e_nao_a_drenagem():
+    dados, manifesto = sintetico.montar("S0")
+    c = dados["c_chamadas"]
+    fim = sintetico.T0 + 120 * sintetico.S
+    na_janela = int(((c["fim_ns"] >= sintetico.T0) & (c["fim_ns"] < fim)).sum())
+    antes = metricas.calcular(dados, manifesto, sintetico.CONFIG)["vazao_de_c"]
+    assert antes == pytest.approx(na_janela / 120) == pytest.approx(0.8 * 283, rel=0.02)
+
+    uma = c[(c["chegada_ns"] >= sintetico.T0) & (c["fim_ns"] < fim)].head(1)
+    dados["c_chamadas"] = pd.concat([c, uma.assign(drenagem=1), uma.assign(fim_ns=fim)])
+    assert metricas.calcular(dados, manifesto, sintetico.CONFIG)["vazao_de_c"] == antes
+
+
 def test_spec_8_2_cobranca_na_drenagem_entra_em_r():
     dados, manifesto = sintetico.montar("S0")
     a = dados["a_pagamentos"]

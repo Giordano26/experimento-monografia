@@ -52,7 +52,8 @@ def medidas_previstas(combinacao: str, cenario: str) -> dict[str, Any]:
         "consultas_no_prazo": 0.27 if "adm" in tecnicas and cenario in ("SA1", "SC1", "SC2")
         else 0.90 if "adm" in tecnicas and cenario == "SA2" else 0.0 if colapso and not cb else 1.0,
         "pool_cheio": 0.99 if colapso and not cb else 0.0,
-        "latencia_p50_ms": 110.0, "vazao_util": 200.0, "w_c_ms": 1000.0 if cenario == "SC1" else 105.0,
+        "latencia_p50_ms": 110.0, "vazao_util": 200.0,
+        "vazao_de_c": 60.0 if cenario == "SC1" else 226.0, "w_c_ms": 1000.0 if cenario == "SC1" else 105.0,
         "pressao": 1.25 if tecnicas == {"rt"} else 0.8, "amplificacao": 1.56 if "rt" in tecnicas else 1.0}
     resto = ("DESCONHECIDO" if colapso else "RECUSA_CIRCUITO" if cb else "RECUSA_ADMISSAO" if "adm" in tecnicas
              else "RECUSA_BULKHEAD" if limitador else "FALHA_INFORMADA")

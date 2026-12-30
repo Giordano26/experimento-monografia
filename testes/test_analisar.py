@@ -149,6 +149,16 @@ def test_af16_sensibilidade_compara_as_mesmas_rodadas(saida):
     assert tab3.loc[("SC1", "adm@60+blk"), "classe_do_par"] == "dominância"
 
 
+def test_af2_a_tab1_mostra_a_vazao_de_c_em_s0_e_sc1(saida):
+    tab1 = pd.read_csv(saida / "tab1.csv")
+    vazao = tab1[tab1["medida"] == "vazao_de_c"]
+    assert vazao.groupby("cenario")["media"].agg(["size", "min", "max"]).to_dict("index") == {
+        "S0": {"size": 16, "min": 226, "max": 226}, "SC1": {"size": 16, "min": 60, "max": 60}}
+    assert set(tab1["medida"]) == {"y", "vazao_de_c"} and (tab1["medida"] == "y").sum() == 16 * 7
+    bloco = texto(saida, "tabelas.md").split("## Tab. 1")[1].split("\n## ")[0]
+    assert "| base | 226 (226–226) | 60 (60–60) |" in bloco
+
+
 def test_af10_pressao_com_30_e_50_nas_mesmas_rodadas(saida):
     tab2 = pd.read_csv(saida / "tab2.csv")
     assert tab2.groupby(["cenario", "rodadas"]).size().to_dict() == {
