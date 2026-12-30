@@ -171,3 +171,20 @@ Todo subcomando de `./exp` citado no guia existe. Correções propostas, ainda *
 **Fora do alcance do agente:**
 - os passos do Windows e com `sudo` do `COMECE_AQUI.md`, e a instalação em um computador vazio. Só se conferiu o estado atual;
 - se as versões das imagens continuam disponíveis para baixar no futuro.
+
+## Execução em repositório limpo
+
+Clone novo do commit `79e3d28`, em 29/12/2026.
+
+| O que rodou | Resultado |
+|---|---|
+| `mvn -q verify` | passou |
+| pytest, em cinco partes | 642 passaram, nenhum pulado |
+| `./exp construir` | passou |
+| `./exp ensaio` | 6 de 6 testes válidos em 5,8 min; duplicidade 0; falso "não cobrado" 0 |
+| `./exp verificar` | MAQUINA PRONTA |
+| `./exp status` | diz que falta a preparação |
+| `./exp relatorio`, `analisar`, `backup`, `pausar` | recusam, porque ainda não há campanha, e dizem o próximo passo |
+| `./exp preparar`, `liberar`, `bateria` | só `--help`; não rodaram |
+
+No ensaio, o pior p99 de atraso de envio foi 1,94 ms, e o maior desalinhamento entre A e B foi 0,63 ms.
