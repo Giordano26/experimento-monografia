@@ -26,13 +26,15 @@ PROJETO = "experimento"
 ARQUIVO_CHEGADAS = "chegadas.json"
 ARQUIVO_K6 = "k6.csv"  # o mesmo nome esta no comando do gerador, no compose.yml
 
-URL_PAGAMENTO = "http://127.0.0.1:18080/pagamentos"  # portas de REQ-I02
+PORTA_PAGAMENTOS = 18080  # portas de REQ-I02
+URL_PAGAMENTO = f"http://127.0.0.1:{PORTA_PAGAMENTOS}/pagamentos"
 URL_CONSULTA = f"{URL_PAGAMENTO}/consulta-fixa"
 URL_COBRANCA = "http://127.0.0.1:18081/cobrancas"
 URL_SAUDE_C = "http://127.0.0.1:18083/saude"
 ADMIN_B, ADMIN_C = 18082, 18083
 EM_ANDAMENTO_EM_B = ("emAndamento", "threadsOcupadas", "filaTomcat")
 EM_ANDAMENTO_EM_C = ("emAtendimento", "naFila", "aguardandoRede")
+SYN_SENT, FIN_WAIT_1 = "02", "04"  # estados em /proc/net/tcp
 
 SUBIR = ("up", "-d", "--no-build", "--pull", "never")
 LIMITE_TECNICO_S = 60  # para subir um servico, para o k6 sair e para cada chamada de administracao
@@ -360,15 +362,31 @@ def _acelerar_c() -> None:
 
 
 def _esperar_parados(limite_s: float, com_b: bool = True) -> None:
-    """Espera B e C ficarem sem nada em andamento. Passado o limite, volta assim mesmo: VAL07 julga."""
+    """Espera B e C ficarem sem nada em andamento, e o Linux sem conexao por entregar a B.
+
+    Passado o limite, volta assim mesmo: VAL07 julga.
+    """
     fim = time.monotonic() + limite_s
     seguidas = 0
     while seguidas < 2 and time.monotonic() < fim:  # duas: B pode chamar C de novo entre uma leitura e outra
+        presas = _presas_no_linux() if com_b else 0  # antes de B: o que sair daqui ja aparece nele
         b, c = _ler(ADMIN_B, "/estado") if com_b else {}, _ler(ADMIN_C, "/estado")
-        parados = (not any(b.get(campo) for campo in EM_ANDAMENTO_EM_B)
+        parados = (not presas and not any(b.get(campo) for campo in EM_ANDAMENTO_EM_B)
                    and not any(c[campo] for campo in EM_ANDAMENTO_EM_C))
         seguidas = seguidas + 1 if parados else 0
         time.sleep(0.2)
+
+
+def _presas_no_linux() -> int:
+    return sum(contar_presas(Path(f"/proc/net/{tabela}").read_text()) for tabela in ("tcp", "tcp6"))
+
+
+def contar_presas(soquetes: str) -> int:
+    """Conexoes de A que B ainda nao recebeu. Com B no teto de conexoes, o Linux as entrega mais tarde, e o
+    pagamento entra em B mesmo que A ja tenha desistido. `soquetes`: o conteudo de /proc/net/tcp."""
+    porta = f":{PORTA_PAGAMENTOS:04X}"
+    campos = (linha.split() for linha in soquetes.splitlines()[1:])
+    return sum(destino.endswith(porta) and estado in (SYN_SENT, FIN_WAIT_1) for _, _, destino, estado, *_ in campos)
 
 
 def _esperar(condicao: Callable[[], bool], o_que: str) -> None:

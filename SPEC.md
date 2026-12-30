@@ -554,7 +554,7 @@ Campanha: 636 testes e 39,4 h, em 4 baterias iguais. Com a preparação, ~41 h. 
 2. `POST /zerar` em B e C. `GET /estado` dos dois tem de mostrar tudo em zero, circuito `FECHADO` e uma linha no banco.
 3. Escolher `t0Ns` = agora + 35 s. Enviar a agenda a C. Gravar a lista e iniciar o k6, que tem 5 s para subir (medido: até 1,7 s com 3.600 usuários virtuais, fora de contêiner). O k6 termina sozinho.
 4. Esperar o fim da carga mais 6 s. Neste ponto A já desistiu de tudo.
-5. `POST /drenar` em C. Esperar B e C zerarem.
+5. `POST /drenar` em C. Esperar B e C zerarem, e o Linux entregar a B as conexões que ainda estiverem presas nele. Quando B chega ao teto de 8.192 conexões, o excesso espera no sistema operacional, onde `GET /estado` não o vê: são os soquetes para a porta 18080 em `SYN-SENT` ou `FIN-WAIT-1`. O limite é um só, o de VAL07.
 6. Exportar, validar (8.6), gravar o manifesto, marcar como concluído (8.5).
 
 - **REQ-E01** **Por que acelerar a drenagem não altera resultado.** Ela só começa quando todo resultado de A já está decidido. Toda chamada que chega a C é atendida até o fim, e a agenda continua valendo. Sem repetição, a contagem de cobranças é a mesma que haveria esperando minutos. Em SC4 com `rt` pode haver pequena diferença: uma falha que passaria de 1 s volta em 1 ms, e B ainda repete. Declarar no texto. As chamadas com `drenagem=1` entram em r e **não** entram em pressão, amplificação, latência nem nos critérios VAL05 e VAL06.

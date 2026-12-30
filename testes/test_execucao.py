@@ -72,6 +72,43 @@ def test_val12_mortes_por_memoria_do_cgroup():
     assert [coletor.mortes_por_memoria(eventos.format(n)) for n in (0, 2)] == [0, 2]
 
 
+SOQUETES = """  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0100007F:46A0 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 1
+   1: 0100007F:9C40 0100007F:46A0 {} 00000000:00000000 00:00000000 00000000  1000        0 2
+   2: 0100007F:46A0 0100007F:9C40 04 00000000:00000000 00:00000000 00000000  1000        0 3
+   3: 0100007F:9C41 0100007F:46A1 04 00000000:00000000 00:00000000 00000000  1000        0 4
+"""
+
+
+@pytest.mark.parametrize("estado, presos", [("02", 1), ("04", 1), ("01", 0), ("05", 0), ("06", 0)])
+def test_req_e01_conta_as_conexoes_que_o_linux_ainda_nao_entregou_a_b(estado, presos):
+    """02 e SYN-SENT, 04 e FIN-WAIT-1. So conta o lado de A, e so para a porta de pagamentos (18080 = 46A0)."""
+    assert execucao.contar_presas(SOQUETES.format(estado)) == presos
+
+
+def test_req_e01_a_drenagem_espera_as_conexoes_presas_no_linux(monkeypatch):
+    """B e C dizem que pararam, mas ainda ha pagamento para entrar."""
+    relogio, presas = [0.0], [3, 2, 0, 1, 0, 0]
+    vazio = dict.fromkeys(execucao.EM_ANDAMENTO_EM_B + execucao.EM_ANDAMENTO_EM_C, 0)
+    monkeypatch.setattr(execucao, "_ler", lambda porta, caminho: vazio)
+    monkeypatch.setattr(execucao, "_presas_no_linux", lambda: presas.pop(0))
+    monkeypatch.setattr(execucao.time, "monotonic", lambda: relogio[0])
+    monkeypatch.setattr(execucao.time, "sleep", lambda s: relogio.__setitem__(0, relogio[0] + s))
+    execucao._esperar_parados(120)
+    assert presas == [], "so para depois de duas leituras seguidas sem nada"
+
+    monkeypatch.setattr(execucao, "_presas_no_linux", lambda: 1)
+    relogio[0] = 0.0
+    execucao._esperar_parados(120)
+    assert relogio[0] == pytest.approx(120, abs=1), "passado o limite, segue: VAL07 julga"
+
+
+def test_req_e01_sem_b_nao_olha_as_conexoes_dele(monkeypatch):
+    monkeypatch.setattr(execucao, "_ler", lambda porta, caminho: dict.fromkeys(execucao.EM_ANDAMENTO_EM_C, 0))
+    monkeypatch.setattr(execucao, "_presas_no_linux", lambda: pytest.fail("olhou"))
+    execucao._esperar_parados(120, com_b=False)
+
+
 # --- de ponta a ponta ---
 
 @pytest.fixture(scope="module")
