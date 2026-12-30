@@ -45,6 +45,10 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 - [ ] **Confiança alta fala só da escolha.** O número de cenários em que a combinação serve ainda pode mudar ao retirar uma rodada. (REQ-N13; `decisoes.md`, fase 13)
 - [ ] **Empates na recomendação.** Combinações que servem em cenários diferentes, com a mesma cobertura e o mesmo número de técnicas, saem todas. A regra foi fixada antes dos dados. (SPEC 9.8; `decisoes.md`, fase 13)
 - [ ] **"Não voltou em 120 s" não é número.** Não entra em média nem vira 120. (SPEC 9.2)
+- [ ] **Um teste perdido tira a rodada de todas as combinações naquele cenário,** também nas tabelas e figuras que só descrevem. Informar o n de cada cenário. (REQ-N06; `decisoes.md`, fase 14)
+- [ ] **O que mostram as linhas das figuras no tempo.** Média das rodadas em grupos de 5 s, com faixa do mínimo ao máximo. Uma oscilação mais curta que 5 s não aparece. (SPEC 9.9; `decisoes.md`, fase 14)
+- [ ] **30% e 50% são comparados só nas rodadas 1 a 4.** Por isso o valor de 30% pode diferir um pouco do da tabela principal, que usa as 5. (REQ-N08; `decisoes.md`, fase 14)
+- [ ] **O teto N < X·T da Tab. 5 é conta, não medida.** Medidos foram só os limites 40, 60 e 80 da admissão, em SC1. (SPEC 7.3; `decisoes.md`, fase 14)
 
 ## Limitações e ameaças à validade
 
@@ -53,6 +57,7 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 - [ ] **Falha total de C e falhas simultâneas em A e C não foram medidas.** (SPEC 2.3)
 - [ ] **Afirmações do texto que o experimento não testa.** Conferir a tabela da SPEC 2.3.
 - [ ] **Na rodada 5, a interação `adm`×`cb` se confunde com a noite.** Ela é dividida em quatro noites, um grupo de combinações em cada. A classificação é repetida sem essa rodada. (SPEC 8.4, REQ-N05)
+- [ ] **O efeito de ordem é diagnóstico, e não teste.** Os resíduos por quarto da noite, posição e cenário anterior só mostram se há tendência visível. Teste adiado para a bateria extra conta no quarto do plano. (REQ-N09; `decisoes.md`, fase 14)
 
 ## Depende dos dados
 
@@ -61,3 +66,4 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 - [ ] **Se algum teste ficar `FALHOU`:** a rodada sai da comparação inteira. Nas recomendações, sai para as 16 combinações naquele cenário. Informar n e, se houver, os cenários sem recomendação. (REQ-N06; `decisoes.md`, fase 13)
 - [ ] **Se houver dois ou mais inválidos na mesma combinação e cenário:** listar. Descartar pode ter enviesado. (REQ-E14)
 - [ ] **Se o y das referências diferir mais que δ entre noites:** relatar como ameaça à validade. (REQ-N07)
+- [ ] **Se `./exp analisar --parcial` foi usado:** dizer quantas vezes e quando. Está no `diario.jsonl` como `analise_parcial`. Ver resultado antes do fim é ameaça à validade. (REQ-N12)

@@ -241,3 +241,26 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **A matriz do teste de aceite da recomendação:** a SPEC 11.2 só traz `base` e conjunto. As outras 14 combinações foram completadas em `testes/campanha_sintetica.py` com os valores da SPEC 1.1 e 9.5.
 - **`analise/tabelas.py` escreve 7 CSVs:** medidas, efeitos, pares, contribuições, hipóteses, combinações e recomendações. Ainda não há comando: `./exp analisar`, com REQ-N12, é da fase 14.
 - **Falta para a fase 14:** montar a Tab. 5 no molde da SPEC. As colunas "Por quê" e "Condição de calibração" ainda não existem. As outras saem de `recomendacoes.csv` e `combinacoes.csv`.
+
+## 29/12/2026: fase 14
+
+- **Pastas:** a análise completa vai para `saida/analise/`, e a parcial, para `saida/parcial/`. Motivo: uma nunca se mistura com a outra.
+- **Formato:** cada figura sai em PDF, PNG e CSV. Cada tabela sai em CSV. Os textos estão em `figuras.md`, `tabelas.md` e `apendice.md`.
+- **Módulos:** `tabelas.py` agora tem as Tab. 1 a 6, como na SPEC 13. O que ele fazia na fase 13 foi para `calculos.py`. `apendice.py` e `analisar.py` não estão na lista da SPEC.
+- **As afirmações (AFn) ficam no texto que acompanha a figura,** e não dentro da imagem. Motivo: a banca não conhece esses códigos, e a imagem vai para a monografia.
+- **Tab. 6 cita só AF17 na conferência de REQ-Q01.** A SPEC diz "todas". Se valesse assim, toda AF teria saída por causa dela, e a conferência nunca falharia.
+- **Menos de 3 rodadas:** a figura ou a célula fica vazia, com aviso. É a regra de REQ-N06, aplicada também ao que só descreve.
+- **Rodadas comuns também nas tabelas e figuras descritivas.** Um `FALHOU` tira a rodada das 16 combinações naquele cenário (Fig. 2 e 6, Tab. 1, 2 e 4).
+- **Fig. 0 e Fig. 4 usam grupos de 5 s,** os mesmos do tempo de recuperação. Linha: média das rodadas. Faixa: mínimo e máximo.
+- **Fig. 4 tem um painel por combinação.** Motivo: `adm`, `blk` e conjunto devem quase coincidir, e uma curva esconderia a outra.
+- **Fig. 1 usa só as rodadas 1 a 4,** também em 0,8x e 1,5x (REQ-N08).
+- **Fig. 5 mostra SC4 com 50% só para o `cb`.** É a única contribuição que se mediu com esse limiar.
+- **Tab. 2 e Tab. 3 comparam 30% e 50% só nas rodadas 1 a 4,** dos dois lados. A média de 30% na Tab. 2 pode diferir da principal, que usa as 5.
+- **Tab. 5, "Por quê":** só junta o que já foi classificado: o efeito de cada técnica sozinha, a classe dos pares dentro da combinação e a contribuição no conjunto. Não há texto interpretado.
+- **Tab. 5, "Condição de calibração":** os parâmetros usados e, para `adm` e `blk`, o teto N < X·T da SPEC 7.3, no cenário mais apertado. X é o x medido; em SC1, vagas ÷ tempo de C. T é o *timeout* de resposta.
+- **REQ-N14:** todo resultado com `cb` leva "abaixo da taxa de erro", "acima da taxa de erro" ou "sem erro injetado em C". Vale também para os CSVs, na coluna `limiar_e_erro`. Assim o texto não afirma o limiar errado em outro cenário.
+- **REQ-N07:** "noite" é a bateria. Se a conferência se repetiu, vale a média. A referência do início e a do fim são comparadas em separado.
+- **REQ-N09:** só a matriz. O quarto é o do plano, nas rodadas 1 a 4; a rodada 5 vem depois e tem linha própria. Refações também têm linha própria, porque rodam no fim da noite. Um teste deixado para a bateria extra continua no quarto do plano. "Cenário anterior" é "B recriado" no primeiro teste depois de cada reinício.
+- **REQ-N12:** com a campanha terminada, `--parcial` não muda nada. Parcial: a marca vai no nome do arquivo, na primeira coluna dos CSVs, no título dos textos e atravessada nas figuras.
+- **Só os CSVs são iguais byte a byte.** É o que REQ-N11 pede. PDF e PNG não foram comparados.
+- **Falta decidir (fase 15):** a SPEC 2.1 liga AF2 à "vazão de C" e AF13 à "latência", mas a 9.9 não as põe em nenhuma saída. A p50 dos sucessos entrou na Tab. 3. A vazão de C não aparece; o mais próximo é `pressao`, em `medidas.csv`.
