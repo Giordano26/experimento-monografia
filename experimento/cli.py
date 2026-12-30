@@ -7,6 +7,7 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
+from analise import analisar
 from experimento import (backup, bateria, conferencia, configuracao, ensaio, execucao, liberacao, noite,
                          preparacao, relatorio, relatorio_preparacao, status, travas)
 from experimento.campanha import Campanha
@@ -101,6 +102,9 @@ def main(argumentos: list[str] | None = None) -> int:
     tipos.add_parser("preparacao")
     qual_bateria(tipos.add_parser("bateria"))
     comando("backup", "copia a campanha e confere", lambda _: copiar())
+
+    sub = comando("analisar", "figuras e tabelas, com a campanha terminada", lambda a: analisar.comando(a.parcial))
+    sub.add_argument("--parcial", action="store_true", help="analisa antes do fim e marca tudo como PARCIAL")
 
     pedido = leitor.parse_args(argumentos)
     try:
