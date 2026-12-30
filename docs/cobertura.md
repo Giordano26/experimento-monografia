@@ -192,3 +192,7 @@ Clone novo do commit `79e3d28`, em 29/12/2026.
 Depois das decisões do autor, com a vazão de C na Tab. 1, a suíte rodou de novo na pasta do projeto: `mvn -q verify` passou e 644 testes Python passaram. O ensaio não foi repetido, porque só a análise mudou.
 
 No ensaio, o pior p99 de atraso de envio foi 1,94 ms, e o maior desalinhamento entre A e B foi 0,63 ms.
+
+Em 30/12/2026, depois das correções da revisão geral (`decisoes.md`), 673 testes Python e 85 testes Java passaram. Um teste Java, `reqB06_adminRespondeComBSaturado`, falhou na primeira execução e passou na segunda, sem mudança no Java: ele depende da velocidade com que a fila enche. O ensaio não foi repetido.
+
+No lugar dele, nove testes com duração inteira saíram válidos, com VAL10 em zero e nenhuma invariante violada: `base`, `cb`, `rt` e `cb+rt` em SA1 e `base` em S0, com x = 283; `base` em L200 (três vezes) e em L090, com x = 290. Nos casos que chegam ao teto de conexões, a drenagem levou de 72 a 81 s, contra o limite de 120 s. Nada disso é dado da campanha.
