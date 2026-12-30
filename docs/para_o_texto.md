@@ -44,6 +44,7 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 - [ ] **O que é "refutada".** Ao menos uma das condições da hipótese falha, com todas as rodadas e ao retirar qualquer uma. Dizer qual condição falhou, porque as outras podem ter valido. (SPEC 9.7; `decisoes.md`, fase 13)
 - [ ] **Confiança alta fala só da escolha.** O número de cenários em que a combinação serve ainda pode mudar ao retirar uma rodada. (REQ-N13; `decisoes.md`, fase 13)
 - [ ] **Empates na recomendação.** Combinações que servem em cenários diferentes, com a mesma cobertura e o mesmo número de técnicas, saem todas. A regra foi fixada antes dos dados. (SPEC 9.8; `decisoes.md`, fase 13)
+- [ ] **O que é a vazão de C.** Atendimentos que C terminou por segundo. Conta também o pagamento que A ou B já tinha abandonado. Por isso, no colapso, C pode trabalhar no máximo enquanto a vazão útil é quase zero. (AF2; `decisoes.md`, fase 15)
 - [ ] **"Não voltou em 120 s" não é número.** Não entra em média nem vira 120. (SPEC 9.2)
 - [ ] **Um teste perdido tira a rodada de todas as combinações naquele cenário,** também nas tabelas e figuras que só descrevem. Informar o n de cada cenário. (REQ-N06; `decisoes.md`, fase 14)
 - [ ] **O que mostram as linhas das figuras no tempo.** Média das rodadas em grupos de 5 s, com faixa do mínimo ao máximo. Uma oscilação mais curta que 5 s não aparece. (SPEC 9.9; `decisoes.md`, fase 14)

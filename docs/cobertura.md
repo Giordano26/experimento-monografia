@@ -11,7 +11,7 @@ Situação em 29/12/2026. A SPEC define 93 REQ, e todos estão na tabela.
 | REQ | O que exige | Onde se confere | Situação |
 |---|---|---|---|
 | REQ-H01 | hipóteses copiadas da spec e vereditos | test_esqueleto (`h01_hipoteses_sao_copia`), test_hipoteses | coberto |
-| REQ-Q01 | toda figura cita AFn e toda AFn tem saída | test_analisar (`q01_*`) | coberto; ver divergência 1 |
+| REQ-Q01 | toda figura cita AFn e toda AFn tem saída | test_analisar (`q01_*`) | coberto |
 | REQ-V01 | Resilience4j sem starter nem anotação | ContextoTest, test_esqueleto | coberto |
 | REQ-V02 | starters do Spring Boot 4 | ContextoTest, test_esqueleto | coberto |
 | REQ-V03 | versões exatas e digest | ContextoTest, test_esqueleto | coberto |
@@ -114,25 +114,27 @@ Situação em 29/12/2026. A SPEC define 93 REQ, e todos estão na tabela.
 
 ## Divergências entre a SPEC e o código
 
-### Esperam decisão do autor
+### Decididas pelo autor em 29/12/2026
 
-| Nº | SPEC | Código | Efeito | Sugestão |
+O autor aceitou a sugestão nas 11. A nº 1 já está no código; as outras não mudam nada.
+
+| Nº | SPEC | Código | Efeito | Decisão |
 |---|---|---|---|---|
-| 1 | 2.1: AF2 mede "y, vazão de C" | Nenhuma figura ou tabela mostra a vazão de C. O mais próximo é `pressao`, em `medidas.csv` | AF2 fica apoiada só em y | Pôr na Tab. 1 uma linha com as conclusões de C por segundo em S0 e SC1. Só muda a análise |
-| 2 | 2.1: AF13 mede "y, latência" | A 9.9 não põe latência em saída nenhuma. A fase 14 pôs a p50 dos sucessos na Tab. 3 | Nenhum; é um acréscimo | Aceitar |
-| 3 | 8.2, passo 3: enviar a agenda a C e depois iniciar o k6 | `execucao.executar` inicia o k6 e envia a agenda logo depois | Nenhum achado: o primeiro envio só sai 5 s depois | Aceitar |
-| 4 | REQ-P05: se o inválido se repetir, "o programa segue" | Sem uma das três medidas de x, a preparação para no passo 3 | Os passos seguintes usam o x medido. O relatório sai com o motivo | Aceitar |
-| 5 | 11.1 não diz o que fazer se a máquina reprova | A preparação para no passo 1 | Evita 90 minutos de medida suspeita | Aceitar |
-| 6 | REQ-P04: o vigia "é aberto por `preparar`" | O vigia é o próprio `preparar`, e os passos rodam em um processo filho | O mesmo teste de queda, com o terminal preso até o fim | Aceitar |
-| 7 | 7.4: `b_amostras` tem os campos de `GET /estado` | `linhasNoBanco` fica vazio nas amostras | Contar linhas a cada 100 ms pesaria no banco. Nenhuma conta usa o campo | Aceitar |
-| 8 | REQ-T05: pior caso de B = 4,3 s | A conta não inclui até 250 ms de espera do pool HTTP por tentativa. Com ela, seriam 5,05 s | VAL08 reprova o teste em que essa espera ocorrer | Aceitar e declarar no texto (já está em `para_o_texto.md`) |
-| 9 | REQ-Q01: a Tab. 6 cita "todas" as AFn | Na conferência, a Tab. 6 conta só para AF17 | Com "todas", a conferência nunca falharia | Aceitar |
-| 10 | 13: lista de módulos | Há módulos a mais em `experimento/` e em `analise/` | Só organização | Aceitar |
-| 11 | 10: critérios ficam só em `criterios.py` | Os textos fixos dos dois relatórios repetem limites (por exemplo, "262,5-290") | As contas usam `config.yml` e `criterios.py`. Se um limite mudasse, só o texto ficaria velho | Aceitar: nada muda depois da liberação |
+| 1 | 2.1: AF2 mede "y, vazão de C" | Nenhuma figura ou tabela mostrava a vazão de C | AF2 ficava apoiada só em y | **Feito:** a Tab. 1 mostra os atendimentos de C por segundo em S0 e SC1 |
+| 2 | 2.1: AF13 mede "y, latência" | A 9.9 não põe latência em saída nenhuma. A fase 14 pôs a p50 dos sucessos na Tab. 3 | Nenhum; é um acréscimo | Aceita |
+| 3 | 8.2, passo 3: enviar a agenda a C e depois iniciar o k6 | `execucao.executar` inicia o k6 e envia a agenda logo depois | Nenhum achado: o primeiro envio só sai 5 s depois | Aceita |
+| 4 | REQ-P05: se o inválido se repetir, "o programa segue" | Sem uma das três medidas de x, a preparação para no passo 3 | Os passos seguintes usam o x medido. O relatório sai com o motivo | Aceita |
+| 5 | 11.1 não diz o que fazer se a máquina reprova | A preparação para no passo 1 | Evita 90 minutos de medida suspeita | Aceita |
+| 6 | REQ-P04: o vigia "é aberto por `preparar`" | O vigia é o próprio `preparar`, e os passos rodam em um processo filho | O mesmo teste de queda, com o terminal preso até o fim | Aceita |
+| 7 | 7.4: `b_amostras` tem os campos de `GET /estado` | `linhasNoBanco` fica vazio nas amostras | Contar linhas a cada 100 ms pesaria no banco. Nenhuma conta usa o campo | Aceita |
+| 8 | REQ-T05: pior caso de B = 4,3 s | A conta não inclui até 250 ms de espera do pool HTTP por tentativa. Com ela, seriam 5,05 s | VAL08 reprova o teste em que essa espera ocorrer | Aceita; declarar no texto (já está em `para_o_texto.md`) |
+| 9 | REQ-Q01: a Tab. 6 cita "todas" as AFn | Na conferência, a Tab. 6 conta só para AF17 | Com "todas", a conferência nunca falharia | Aceita |
+| 10 | 13: lista de módulos | Há módulos a mais em `experimento/` e em `analise/` | Só organização | Aceita |
+| 11 | 10: critérios ficam só em `criterios.py` | Os textos fixos dos dois relatórios repetem limites (por exemplo, "262,5-290") | As contas usam `config.yml` e `criterios.py`. Se um limite mudasse, só o texto ficaria velho | Aceita: nada muda depois da liberação |
 
 Os motivos de 4 a 10 estão em `docs/decisoes.md`.
 
-### Já decididas pelo autor
+### Decididas pelo autor em fases anteriores
 
 - REQ-A09: o ±5% do coeficiente de variação vale para os intervalos planejados (fase 2).
 - Queda de B, C ou k6: o programa refaz o teste sozinho, até três quedas seguidas (fase 9).
@@ -141,9 +143,9 @@ Os motivos de 4 a 10 estão em `docs/decisoes.md`.
 
 ## `COMECE_AQUI.md`
 
-Todo subcomando de `./exp` citado no guia existe. Correções propostas, ainda **não aplicadas**:
+Todo subcomando de `./exp` citado no guia existe. Correções aplicadas em 29/12/2026, com o aval do autor:
 
-| Seção | Hoje | Proposta |
+| Seção | Antes | Agora |
 |---|---|---|
 | 3, Rodar | Não diz o que `./exp verificar` mostra | "Tem de aparecer **MAQUINA PRONTA**. Se aparecer **NÃO RODE**, corrija o que ele listar e rode de novo." |
 | 3, Rodar | Não fala da confirmação de `preparar` | "Ele pede para você digitar `preparar`." |
@@ -186,5 +188,7 @@ Clone novo do commit `79e3d28`, em 29/12/2026.
 | `./exp status` | diz que falta a preparação |
 | `./exp relatorio`, `analisar`, `backup`, `pausar` | recusam, porque ainda não há campanha, e dizem o próximo passo |
 | `./exp preparar`, `liberar`, `bateria` | só `--help`; não rodaram |
+
+Depois das decisões do autor, com a vazão de C na Tab. 1, a suíte rodou de novo na pasta do projeto: `mvn -q verify` passou e 644 testes Python passaram. O ensaio não foi repetido, porque só a análise mudou.
 
 No ensaio, o pior p99 de atraso de envio foi 1,94 ms, e o maior desalinhamento entre A e B foi 0,63 ms.

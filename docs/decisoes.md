@@ -269,4 +269,7 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 
 - **`docs/cobertura.md`** junta a tabela dos 93 REQ, as divergências, as propostas para o `COMECE_AQUI.md` e o que não foi verificado. Motivo: o autor decide tudo em um lugar só.
 - **REQ-I02 e REQ-I04 ganharam teste em contêiner.** Antes, só C era conferido em 127.0.0.1, e os ajustes do PostgreSQL não eram conferidos.
-- **As divergências 1 a 11 de `docs/cobertura.md` esperam o autor.** Nada mudou no código por causa delas.
+- **Divergências 1 a 11 de `docs/cobertura.md`:** decisão do autor, em 29/12/2026, antes de qualquer dado. Aceitas como estão, menos a nº 1.
+- **Vazão de C (divergência 1, AF2):** entra na Tab. 1, em S0 e SC1. É o número de atendimentos que C terminou na janela da coorte, por segundo, sem os da drenagem. A SPEC 9.2 não a define. Motivo da conta: é a mesma da capacidade x na preparação. Isto fecha o "falta decidir" da fase 14.
+- **A coluna `medida` em `tab1.csv`** separa y da vazão de C.
+- **`COMECE_AQUI.md` corrigido** em sete pontos, com o aval do autor. A lista está em `docs/cobertura.md`.

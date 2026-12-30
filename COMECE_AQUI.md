@@ -173,6 +173,10 @@ cd ~/experimento-monografia
 ./exp construir
 ./exp preparar
 ```
+- `./exp verificar` tem de mostrar **MAQUINA PRONTA**. Se mostrar **NÃO RODE**, corrija o que ele listar e rode de novo.
+- `./exp preparar` pede para você digitar `preparar`.
+- Se a preparação parar antes do fim, corrija o que ela disser e rode `./exp preparar` de novo. Ela continua de onde parou.
+
 Não use o computador enquanto roda. No meio, o programa **se derruba de propósito** para testar a retomada, e volta sozinho.
 
 **No fim**, mande este arquivo no chat com o Claude, dentro do Projeto "Monografia POLI" (a spec está lá), para revisão:
@@ -200,7 +204,7 @@ Repita os cuidados da seção 3. Então:
 cd ~/experimento-monografia
 ./exp bateria 1
 ```
-Digite a confirmação e espere: ele confere a máquina por ~10 minutos e mostra **PODE RODAR** ou **NÃO RODE**. Só vá dormir depois do PODE RODAR. Desligue só o monitor, e **não feche a janela do Ubuntu**.
+Digite `rodar` e espere: ele confere a máquina por ~10 minutos e mostra **PODE RODAR** ou **NÃO RODE**. Só vá dormir depois do PODE RODAR. Desligue só o monitor, e **não feche a janela do Ubuntu**.
 
 De manhã:
 ```bash
@@ -214,7 +218,7 @@ De manhã:
 
 | Quero | Faço |
 |---|---|
-| Pausar | Ctrl+C **uma vez**. Ele termina o teste atual (até ~6 min) e para |
+| Pausar | Ctrl+C **uma vez** ou, em outra janela do Ubuntu, `./exp pausar`. Ele termina o teste atual (até ~6 min) e para |
 | Parar já | Ctrl+C duas vezes. O teste atual será refeito |
 | Continuar | o mesmo comando: `./exp bateria 1` |
 | Usar menos horas hoje | `./exp bateria 1 --limite-horas 8` |
@@ -233,7 +237,7 @@ Com as quatro baterias prontas:
 ./exp analisar
 explorer.exe "$(wslpath -w saida)"
 ```
-Figuras e tabelas ficam em `saida/`. A Tabela 5 é a das recomendações. Não olhe resultado antes de terminar tudo: isso evita decidir algo influenciado por ele.
+Figuras e tabelas ficam em `saida/analise/`. A Tabela 5 é a das recomendações. Não olhe resultado antes de terminar tudo: isso evita decidir algo influenciado por ele.
 
 **Devolver o computador ao normal**, depois da última bateria:
 - PowerShell como administrador (30 e 180 são minutos; use os que preferir):
@@ -255,7 +259,7 @@ Figuras e tabelas ficam em `saida/`. A Tabela 5 é a das recomendações. Não o
 | **NÃO RODE** | Leia o motivo, corrija e rode de novo. Não tente burlar |
 | `NÃO RODE` sem motivo claro | Reinicie o Windows, espere 5 min e tente de novo. Se repetir, mande a mensagem no chat |
 | "Baterias bloqueadas" | Algo mudou depois da liberação. Não libere de novo por conta: mande a saída de `./exp status` no chat |
-| "Defeito: duplicidade" ou "falso não cobrado" | É erro de código. Pare e mande o relatório no chat |
+| "DEFEITO DE CODIGO" | É erro de código. Pare e mande o relatório no chat |
 | A revisão pediu correção | Não libere. Leve o pedido ao Claude Code, espere os testes passarem e rode `./exp construir` e `./exp preparar --do-zero` |
 | 3 testes inválidos seguidos | Ele para sozinho. Mande o relatório da bateria |
 | Bateria não coube em 12 h | Normal. O resto vai para a bateria extra |
