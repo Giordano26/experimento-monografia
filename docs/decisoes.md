@@ -264,3 +264,9 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **REQ-N12:** com a campanha terminada, `--parcial` não muda nada. Parcial: a marca vai no nome do arquivo, na primeira coluna dos CSVs, no título dos textos e atravessada nas figuras.
 - **Só os CSVs são iguais byte a byte.** É o que REQ-N11 pede. PDF e PNG não foram comparados.
 - **Falta decidir (fase 15):** a SPEC 2.1 liga AF2 à "vazão de C" e AF13 à "latência", mas a 9.9 não as põe em nenhuma saída. A p50 dos sucessos entrou na Tab. 3. A vazão de C não aparece; o mais próximo é `pressao`, em `medidas.csv`.
+
+## 29/12/2026: fase 15
+
+- **`docs/cobertura.md`** junta a tabela dos 93 REQ, as divergências, as propostas para o `COMECE_AQUI.md` e o que não foi verificado. Motivo: o autor decide tudo em um lugar só.
+- **REQ-I02 e REQ-I04 ganharam teste em contêiner.** Antes, só C era conferido em 127.0.0.1, e os ajustes do PostgreSQL não eram conferidos.
+- **As divergências 1 a 11 de `docs/cobertura.md` esperam o autor.** Nada mudou no código por causa delas.

@@ -54,6 +54,22 @@ def test_req_b07_pagamento_de_ponta_a_ponta():
         ("r0.base.S0-t1-000001", "AUTORIZADO", ""), ("r0.base.S0-t1-000002", "NAO_COBRADO", "FALHA_EXTERNA")]
 
 
+def test_req_i02_as_portas_so_escutam_em_127_0_0_1():
+    saida = subprocess.run(["ss", "-ltnH"], capture_output=True, text=True, check=True).stdout
+    enderecos = [linha.split()[3].rsplit(":", 1) for linha in saida.splitlines()]
+    portas = {"15432", "18080", "18081", "18082", "18083"}
+    escutas = {(porta, endereco.replace("[::ffff:127.0.0.1]", "127.0.0.1"))
+               for endereco, porta in enderecos if porta in portas}
+    assert escutas == {(porta, "127.0.0.1") for porta in portas}
+
+
+def test_req_i04_o_banco_roda_com_os_ajustes_da_spec():
+    consulta = "SELECT name, current_setting(name) FROM pg_settings WHERE name IN ('synchronous_commit', 'max_wal_size')"
+    saida = compose("exec", "-T", "postgres", "psql", "-h", "127.0.0.1", "-p", "15432", "-U", "experimento",
+                    "-At", "-c", consulta, VERSAO_SPEC=ETIQUETA)
+    assert set(saida.split()) == {"synchronous_commit|off", "max_wal_size|256MB"}
+
+
 def test_req_b04_b_reaproveita_as_conexoes_com_c():
     def conexoes() -> int:  # inclui as ja fechadas que ainda seguram a porta
         return len(subprocess.run(["ss", "-tanH", "dport = :18081"], capture_output=True, text=True,
