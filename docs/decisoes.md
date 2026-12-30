@@ -221,3 +221,23 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **Relatório:** a máquina reprovada e o teste inválido que foi refeito com sucesso também aparecem na seção 0. As duas linhas de títulos das tabelas 4 e 7 do molde viraram uma. A coluna "Tempo médio de C" mostra o trecho mais distante do nominal. O teste sem tentativa válida entra na tabela com a última.
 - **O relatório troca a pasta do autor por `~`,** para não levar dado pessoal.
 - **A preparação não faz backup.** A SPEC só o pede na bateria. `./exp backup` já a inclui.
+
+## 29/12/2026: fase 13
+
+- **Empatadas que servem em cenários diferentes (SPEC 9.8, passo 2) saem todas,** sem desempate por r, consultas e recuperação. Decisão do autor, em 29/12/2026. Motivo: os piores valores viriam de cenários diferentes. O número de técnicas é comparado antes.
+- **Nas recomendações, um teste `FALHOU` tira a rodada das 16 combinações naquele cenário.** Decisão do autor, em 29/12/2026: é a leitura literal de REQ-N06. Se sobrarem menos de 3 rodadas, o cenário fica sem recomendação, e a origem dele também. O mesmo vale para H11 e H12.
+- **Módulos `medidas.py`, `hipoteses.py` e `recomendacao.py`** não estão na lista de `analise/` da SPEC 13. `medidas.py` cuida das rodadas comuns e da retirada de cada uma, que valem para tudo.
+- **O mínimo de 3 rodadas conta antes de retirar uma.** Motivo: com 3 rodadas, cada retirada deixa 2; se o mínimo valesse ali, nada poderia ser classificado.
+- **A regra do inconclusivo (REQ-N05) vale também para o efeito individual e para a contribuição.** A SPEC só fala da classe dos pares.
+- **A linha de SC4 com 50% usa só as rodadas 1 a 4 em todos os pares,** inclusive nos que não têm `cb` (SPEC 9.5).
+- **Contribuição com limiar de 50%: só a do `cb`.** As outras pediriam combinações que não foram medidas.
+- **"Condição contrária" (SPEC 9.7) é a negação.** Se a hipótese tem várias condições, basta uma falhar para a condição contrária valer.
+- **Cada condição de uma hipótese usa as suas próprias rodadas comuns.** O `n` mostrado é o da condição com menos rodadas. Com menos de 3 em qualquer uma, a hipótese fica "não avaliada".
+- **H7 usa as rodadas 1 a 4 nas duas condições.**
+- **Teto de H1:** sai do `config.yml` e do x medido (vagas ÷ tempo de C ÷ carga), e não do número 60 escrito na SPEC.
+- **Tempo de recuperação:** mediana das rodadas, também no desempate. "Não voltou" é pior que qualquer tempo. A saída mostra em quantas rodadas a combinação voltou.
+- **Desempate:** ficam as que estão a no máximo 0,05 (ou 5 s) da melhor, e não uma comparação de duas em duas. Motivo: em cadeia, A empataria com B, e B com C, sem A empatar com C.
+- **Confiança olha só a escolha** (REQ-N13, passo 5). Se a escolha não muda, mas o número de cenários em que ela serve muda, a confiança continua alta.
+- **A matriz do teste de aceite da recomendação:** a SPEC 11.2 só traz `base` e conjunto. As outras 14 combinações foram completadas em `testes/campanha_sintetica.py` com os valores da SPEC 1.1 e 9.5.
+- **`analise/tabelas.py` escreve 7 CSVs:** medidas, efeitos, pares, contribuições, hipóteses, combinações e recomendações. Ainda não há comando: `./exp analisar`, com REQ-N12, é da fase 14.
+- **Falta para a fase 14:** montar a Tab. 5 no molde da SPEC. As colunas "Por quê" e "Condição de calibração" ainda não existem. As outras saem de `recomendacoes.csv` e `combinacoes.csv`.

@@ -40,6 +40,10 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 - [ ] **Interrupção não é teste inválido.** Se o programa, B, C ou o k6 cair, o teste é refeito do zero (até 3 quedas seguidas antes de parar a bateria), e a interrupção não gasta uma das 3 tentativas. Os arquivos parciais ficam guardados. Informar quantas houve e em quais combinações. (SPEC 8.5, REQ-E04; `decisoes.md`, fase 9)
 - [ ] **Refações rodam no fim da noite,** com B recriado, e não no lugar original da ordem. Isso quebra um pouco o equilíbrio por quarto da noite. Informar quantas houve. (REQ-E07; `decisoes.md`, fase 9)
 - [ ] **O que W[c] mede.** É a média por pagamento da soma das chamadas a C. Ficam fora os pagamentos que só saíram de B durante a drenagem, porque C responde em 1 ms nesse período. (SPEC 9.2; `decisoes.md`, fase 7)
+- [ ] **O que é "inconclusivo".** A conclusão muda ao retirar uma das rodadas. É um teste de estabilidade, e não de significância. Com 3 rodadas, cada retirada deixa só 2. (REQ-N05, REQ-N06; `decisoes.md`, fase 13)
+- [ ] **O que é "refutada".** Ao menos uma das condições da hipótese falha, com todas as rodadas e ao retirar qualquer uma. Dizer qual condição falhou, porque as outras podem ter valido. (SPEC 9.7; `decisoes.md`, fase 13)
+- [ ] **Confiança alta fala só da escolha.** O número de cenários em que a combinação serve ainda pode mudar ao retirar uma rodada. (REQ-N13; `decisoes.md`, fase 13)
+- [ ] **Empates na recomendação.** Combinações que servem em cenários diferentes, com a mesma cobertura e o mesmo número de técnicas, saem todas. A regra foi fixada antes dos dados. (SPEC 9.8; `decisoes.md`, fase 13)
 - [ ] **"Não voltou em 120 s" não é número.** Não entra em média nem vira 120. (SPEC 9.2)
 
 ## Limitações e ameaças à validade
@@ -54,5 +58,6 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 
 - [ ] **Se H12 se confirmar:** a frase da seção 1.3 da monografia, "depende de onde ela está", fica incompleta. O autor decide. (SPEC 1.1)
 - [ ] **Se a referência do fim da noite sair da faixa:** dizer em quais noites a máquina mudou. Os testes daquela noite continuam válidos. A referência só roda se a bateria terminar ou parar no limite. (SPEC 11.3; `decisoes.md`, fase 11)
+- [ ] **Se algum teste ficar `FALHOU`:** a rodada sai da comparação inteira. Nas recomendações, sai para as 16 combinações naquele cenário. Informar n e, se houver, os cenários sem recomendação. (REQ-N06; `decisoes.md`, fase 13)
 - [ ] **Se houver dois ou mais inválidos na mesma combinação e cenário:** listar. Descartar pode ter enviesado. (REQ-E14)
 - [ ] **Se o y das referências diferir mais que δ entre noites:** relatar como ameaça à validade. (REQ-N07)
