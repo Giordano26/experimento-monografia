@@ -1,7 +1,10 @@
 """./exp bateria e ./exp status, com executor simulado (REQ-E10, E12, X01 e SPEC 11)."""
 
 import dataclasses
+import http.client
+import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -9,9 +12,9 @@ import pytest
 import campanha_pronta
 from bateria_simulada import Executor
 from campanha_pronta import PROJETO
-from experimento import status, travas
+from experimento import configuracao, execucao, noite, status, travas
 from experimento.bateria import Fim
-from experimento.execucao import TesteInterrompido
+from experimento.execucao import Teste, TesteInterrompido
 from experimento.travas import Recusa
 from noite_simulada import Noite, no_teste, config, ctrl_c, pasta, plano_curto, pronta, proximo  # noqa: F401
 
@@ -77,6 +80,47 @@ def test_req_e10_ctrl_c_duas_vezes_aborta_e_o_teste_e_refeito(pronta, plano_curt
     executar = no_teste(9, ctrl_c)
     assert pronta.rodar(executar=executar).fim is Fim.TERMINOU
     assert [(t.id, t.tentativa) for t in executar.testes] == [(plano_curto[1].id, 1)]
+
+
+# --- o que ./exp bateria liga ao executor de verdade ---
+
+def executor_do_comando(monkeypatch, tmp_path, executar):
+    """O executor que `comando` entrega a `rodar`, com `execucao.executar` trocado."""
+    entregue = []
+    (tmp_path / "calibracao.json").write_text(json.dumps({"x": 277}))
+    (tmp_path / "liberacao.json").write_text(json.dumps({"hash": "h"}))
+    monkeypatch.setattr(configuracao, "pasta_da_campanha", lambda _: tmp_path)
+    monkeypatch.setattr(execucao, "executar", executar)
+
+    def rodar(*argumentos):
+        entregue.append(argumentos[6])
+        return noite.Resultado(Fim.TERMINOU, "")
+    monkeypatch.setattr(noite, "rodar", rodar)
+    noite.comando(1, None)
+    return entregue[0]
+
+
+def test_req_f02_a_bateria_usa_o_x_medido_e_nao_o_nominal(monkeypatch, tmp_path):
+    usados = []
+    executar = executor_do_comando(monkeypatch, tmp_path, lambda teste, config, x, pasta, hash_configuracao:
+                                   usados.append((x, hash_configuracao)))
+    executar(Teste("r1", "1", "base", "S0"), tmp_path)
+    assert usados == [(277, "h")]
+
+
+@pytest.mark.parametrize("erro, vira", [
+    (RuntimeError("o coletor parou"), TesteInterrompido),
+    (subprocess.CalledProcessError(1, "docker ps"), TesteInterrompido),
+    (http.client.IncompleteRead(b"meio"), TesteInterrompido),
+    (KeyError("defeito"), KeyError), (ValueError("defeito"), ValueError)])
+def test_req_e04_falha_passageira_vira_queda_e_defeito_de_codigo_aparece(monkeypatch, tmp_path, erro, vira):
+    def falhar(*_, **__):
+        raise erro
+
+    executar = executor_do_comando(monkeypatch, tmp_path, falhar)
+    with pytest.raises(vira) as visto:
+        executar(Teste("r1", "1", "base", "S0"), tmp_path)
+    assert vira is not TesteInterrompido or str(erro) in str(visto.value)
 
 
 # --- fim da bateria ---

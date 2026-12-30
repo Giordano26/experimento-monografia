@@ -1,8 +1,10 @@
 """./exp bateria: confere, pede a confirmacao, roda, para quando mandam, faz o backup e o relatorio."""
 
 import contextlib
+import subprocess
 import time
 from collections.abc import Callable
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +19,8 @@ from experimento.maquina import Item
 NADA_RODOU = (Fim.JA_TERMINADA, Fim.CEDO)
 COM_REFERENCIA_FINAL = (Fim.TERMINOU, Fim.LIMITE)  # nos outros, a noite nao acabou ou ha algo a corrigir
 SEM_DEFEITO = (Fim.TERMINOU, Fim.JA_TERMINADA, Fim.LIMITE, Fim.PAUSADA)
+# ValueError e KeyError ficam de fora: indicam defeito de codigo, e repetir o esconderia.
+FALHAS_PASSAGEIRAS = (RuntimeError, subprocess.CalledProcessError, HTTPException)
 DEIXA_CONTEINERES = (Fim.NAO_RODE, Fim.INTERROMPIDA, Fim.INVALIDOS, Fim.INVARIANTE)  # os logs ajudam a achar a causa
 
 
@@ -26,7 +30,10 @@ def comando(qual: int | str, limite_horas: float | None) -> int:
 
     def executar(teste: Teste, pasta_do_teste: Path) -> None:
         x = configuracao.x_em_uso(config, pasta / liberacao.CALIBRACAO)
-        execucao.executar(teste, config, x, pasta_do_teste, hash_configuracao=liberacao.liberada(pasta)["hash"])
+        try:
+            execucao.executar(teste, config, x, pasta_do_teste, hash_configuracao=liberacao.liberada(pasta)["hash"])
+        except FALHAS_PASSAGEIRAS as erro:
+            raise TesteInterrompido(f"{type(erro).__name__}: {erro}") from erro
 
     resultado = rodar(config, pasta, qual, limite_horas, lambda: liberacao.ler_projeto(config),
                       travas.ler_do_terminal, executar, lambda: execucao.derrubar(config),
