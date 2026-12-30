@@ -207,6 +207,7 @@ experimento-monografia/
 | [docs/ambiente.md](docs/ambiente.md) | Versões exatas, imagens, limites dos contêineres e medidas de C |
 | [docs/gerador.md](docs/gerador.md) | Validação do gerador de carga |
 | [docs/para_o_texto.md](docs/para_o_texto.md) | O que a monografia precisa declarar |
+| [docs/perguntas_da_banca.md](docs/perguntas_da_banca.md) | Perguntas difíceis e a resposta que o projeto sustenta |
 | [COMECE_AQUI.md](COMECE_AQUI.md) | Guia de operação, da instalação às figuras |
 | [TAREFAS.md](TAREFAS.md) | As 16 fases em que o código foi construído |
 | [CLAUDE.md](CLAUDE.md) | Regras dadas ao Claude Code, o assistente de IA usado para escrever o código |

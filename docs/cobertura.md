@@ -170,6 +170,14 @@ Todo subcomando de `./exp` citado no guia existe. Correções aplicadas em 29/12
 - `./exp backup` para `C:\experimento-backup`. A pasta ainda não existe, e o teste copia para uma pasta temporária;
 - queda de luz de verdade. Os testes usam `SIGKILL`, que não perde o que ainda está na memória do sistema.
 
+**Conferir na preparação** (lista da revisão geral de 30/12/2026):
+- VAL09 é 0, e não negativo, nos `manifesto.json`. O relatório só mostra o maior valor;
+- W[c] da `base` em SC2 perto de 710 ms. É o que mostra que o atraso de rede aconteceu;
+- em SC2, a `base` com o *pool* cheio em menos de 5% do tempo (H0). Com x perto de 290, um modelo da revisão deu até 4,3%;
+- a drenagem em SA1 bem abaixo de 120 s.
+
+**Fragilidade conhecida:** o teste Java `reqB06_adminRespondeComBSaturado` falha às vezes sem defeito. Não afeta a medida.
+
 **Fora do alcance do agente:**
 - os passos do Windows e com `sudo` do `COMECE_AQUI.md`, e a instalação em um computador vazio. Só se conferiu o estado atual;
 - se as versões das imagens continuam disponíveis para baixar no futuro.
