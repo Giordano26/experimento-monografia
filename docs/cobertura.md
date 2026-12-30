@@ -33,7 +33,7 @@ Situação em 29/12/2026. A SPEC define 93 REQ, e todos estão na tabela.
 | REQ-B02 | Tomcat com valores padrão escritos | GatewayBaseTest, test_gateway; `GET /config` em cada teste | coberto |
 | REQ-B03 | conexão do banco livre durante C | GatewayBaseTest | coberto |
 | REQ-B04 | nenhum limite escondido | GatewayBaseTest, test_gateway; VAL08 em cada teste | coberto |
-| REQ-B05 | nenhuma repetição escondida | GatewayBaseTest; VAL09 em cada teste | coberto |
+| REQ-B05 | nenhuma repetição escondida | GatewayBaseTest. VAL09 não vê chamadas a mais em C | coberto |
 | REQ-B06 | administração em porta própria | GatewayBaseTest | coberto |
 | REQ-B07 | `cobrado:false` só quando B sabe | GatewayBaseTest, FalhasDeConexaoTest, TecnicasTest, test_gateway | coberto |
 | REQ-T01 | parâmetros iguais em todas as combinações | TecnicasTest, test_configuracao, test_gateway | coberto |
@@ -53,7 +53,7 @@ Situação em 29/12/2026. A SPEC define 93 REQ, e todos estão na tabela.
 | REQ-A07 | chamada do k6 e dono do arquivo | test_gerador | coberto |
 | REQ-A08 | relógio | test_chegadas, test_adquirente, test_gerador, test_execucao, test_validade; VAL11 em cada teste | coberto |
 | REQ-A09 | validação do gerador | test_gerador; números em `docs/gerador.md` | coberto |
-| REQ-E01 | drenagem não muda a contagem | test_execucao | coberto |
+| REQ-E01 | drenagem não muda a contagem | test_execucao, com carga curta e com as conexões presas no Linux simuladas | coberto |
 | REQ-G01 | plano determinístico | test_plano | coberto |
 | REQ-G02 | `plano.csv` | test_plano | coberto |
 | REQ-G03 | SHA-256 de referência | test_plano | coberto |
@@ -61,7 +61,7 @@ Situação em 29/12/2026. A SPEC define 93 REQ, e todos estão na tabela.
 | REQ-G05 | sementes | test_chegadas, test_execucao, test_bateria | coberto |
 | REQ-E02 | estado vem do disco | test_campanha, test_bateria | coberto |
 | REQ-E03 | ordem de gravação | test_campanha, test_bateria (queda em cada `fsync` e `rename`) | coberto |
-| REQ-E04 | interrompidos | test_campanha, test_bateria, test_execucao, test_relatorio | coberto |
+| REQ-E04 | interrompidos | test_campanha, test_bateria, test_noite, test_execucao, test_relatorio | coberto |
 | REQ-E05 | começar e continuar | test_bateria | coberto |
 | REQ-E06 | estados do teste | test_campanha, test_bateria | coberto |
 | REQ-E07 | refações no fim | test_campanha, test_bateria | coberto |
@@ -83,15 +83,15 @@ Situação em 29/12/2026. A SPEC define 93 REQ, e todos estão na tabela.
 | REQ-N05 | inconclusivo | test_classificacao, test_hipoteses | coberto |
 | REQ-N06 | mesmas rodadas dos dois lados | test_classificacao, test_hipoteses, test_recomendacao, test_calculos | coberto |
 | REQ-N07 | efeito de noite | test_analisar | coberto |
-| REQ-N08 | complementares com as rodadas 1 a 4 | test_classificacao | coberto |
+| REQ-N08 | complementares com as rodadas 1 a 4 | test_classificacao, test_hipoteses, test_tabelas | coberto |
 | REQ-N09 | resíduos | test_analisar, test_bateria | coberto |
 | REQ-N13 | recomendação | test_recomendacao, test_analisar, test_calculos | coberto |
 | REQ-N10 | figuras | test_analisar | coberto |
 | REQ-N11 | analisar repetível | test_analisar, test_calculos | coberto |
 | REQ-N12 | recusa antes do fim; `--parcial` | test_analisar | coberto |
 | REQ-F01 | configuração por ambiente e `GET /config` | test_configuracao, test_gateway, test_execucao | coberto |
-| REQ-F02 | x da calibração | test_configuracao, test_ensaio, test_preparacao | coberto |
-| REQ-F03 | hash da configuração | test_liberacao, test_execucao, test_preparacao | coberto |
+| REQ-F02 | x da calibração | test_configuracao, test_ensaio, test_preparacao, test_noite | coberto |
+| REQ-F03 | hash da configuração | test_liberacao, test_execucao, test_preparacao, test_analisar | coberto |
 | REQ-X01 | baterias bloqueadas | test_liberacao, test_noite | coberto |
 | REQ-X02 | relatório sem veredito | test_preparacao, test_relatorio_preparacao | coberto |
 | REQ-X03 | mudança bloqueia | test_liberacao, test_noite | coberto |

@@ -13,6 +13,8 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 - [ ] **O que a consulta mede.** É uma leitura leve: sempre a mesma linha do banco, sem chamar C. Ela divide com os pagamentos as 200 threads e o *pool* do banco. Por isso, só mostra se sobram threads em B, e não o isolamento entre várias dependências. (REQ-M02; SPEC 5.3 e 14, item 2; `decisoes.md`, fase 5)
 - [ ] **Consulta recusada conta como fora do prazo.** Com `adm`, a perda de consultas inclui as recusas 429, que são rápidas. (REQ-T03, REQ-M02; SPEC 9.2)
 - [ ] **Drenagem acelerada no fim de cada teste.** Não altera o que A viu. Em SC4 com `rt`, pode haver pequena diferença na contagem de cobranças. (SPEC 8.2, REQ-E01)
+- [ ] **Parte do colapso em SA1 fica no Linux.** B aceita até 8.192 conexões. Sem `adm` nem `blk`, SA1 passa desse teto, e o excesso espera no sistema operacional. Nas medidas da revisão, 5 a 6 mil pagamentos por teste nunca chegaram a B, e outros entraram depois de A desistir. O colapso mistura a fila do Tomcat com a do Linux, e r inclui os atrasados. (SPEC 8.2; `decisoes.md`, 30/12/2026)
+- [ ] **Com os dois limites em 40, o bulkhead nunca age sob a admissão.** A admissão está por fora e já limita a 40. As combinações com `adm` e `blk` se comportam como as só com `adm`: são 12 comportamentos distintos, e não 16. Em H2, o valor do par é assim por construção; o que se mede é se `adm` e `blk`, sozinhos, empatam. A contribuição de `blk` no conjunto é nula pelo mesmo motivo. (SPEC 5.2 e 14, item 3; `decisoes.md`, 30/12/2026)
 - [ ] **Aquecimento da JVM.** A cada troca de combinação, B é recriado e recebe 800 pagamentos/s por 45 s, com C respondendo em 1 ms. Os registros são descartados. As consultas só aquecem nos 30 s do próprio teste. (SPEC 8.2 e 8.3; `decisoes.md`, fase 6)
 - [ ] **O orquestrador e o coletor rodam em uma CPU separada** das de A, B, C e banco. O serviço do Docker e o resto do sistema não estão presos a ela. (SPEC 3.4; `decisoes.md`, fase 6)
 - [ ] **Chegadas de Poisson: vale para os instantes planejados.** O coeficiente de variação deles foi 0,998. O dos enviados ficou entre 1,11 e 1,16, fora de 1 ± 5%. O critério foi fixado depois de ver o primeiro valor. A latência conta do instante planejado, então o atraso do gerador aparece na medida. (`gerador.md`; `decisoes.md`, fase 2)
@@ -29,6 +31,7 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 ## Métricas e análise
 
 - [ ] **A regra de recomendação mudou** de "menor maior arrependimento" para cobertura, antes dos dados, mas depois da simulação. (SPEC 9.8 e 14, item 13; `decisoes.md`)
+- [ ] **AF13: o que se mostra é o limite de concorrência cheio sem perda, e não o *pool* de threads.** A Tab. 3 traz o caso da admissão. Para as 200 threads, só há medida do caso com perda. Escrever "limite de concorrência cheio" e citar a Tab. 3. (SPEC 2.1; `decisoes.md`, 30/12/2026)
 - [ ] **O limiar de 30% do circuit breaker não é recomendação.** Foi escolhido para expor a interação com o retry. Mostrar 30% e 50% com o mesmo destaque. (SPEC 5.1; REQ-N14)
 - [ ] **As hipóteses foram registradas antes da execução, mas depois da simulação.** Os números **[SIM]** nunca são dados. (SPEC 1.1)
 - [ ] **L = X·W não é resultado.** Serve só para conferir a instrumentação. (SPEC 1.2)

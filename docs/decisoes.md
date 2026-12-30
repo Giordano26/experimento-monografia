@@ -280,3 +280,12 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **A ligação entre perguntas (P0 a P8) e hipóteses** no README foi deduzida das tabelas da SPEC 1 e 2.1. A SPEC não a traz pronta.
 - **A falha total de C continua fora,** por decisão do autor, antes de qualquer dado. Motivos: y = 0 em todas as combinações; todas empatariam, e a regra da SPEC 9.8 escolheria a `base`; SC1 já exercita parte do mecanismo. Custo aceito: não se mede se `cb` libera as vagas de `adm` quando C não responde.
 - **Os motivos dos limites, na seção 9 do README,** vêm da SPEC quando ela os traz. Os de falhas simultâneas, C simulado, uma só dependência, fila do Tomcat, falhas independentes e número de repetições foram redigidos agora, porque a SPEC só declara o limite.
+
+## 30/12/2026: correções da revisão geral, antes da preparação
+
+- **Conexões presas no Linux (SPEC 8.2, passo 5):** a espera do fim do teste agora conta também os soquetes para a porta 18080 em `SYN-SENT` ou `FIN-WAIT-1`. Motivo: em SA1 sem limitador, B chega ao teto de 8.192 conexões e não vê o excesso. O teste saía inválido (VAL10), r saía menor, e o teste seguinte recebia os atrasados. A frase da SPEC foi completada com o aval do autor. Nenhum parâmetro mudou.
+- **A leitura dos soquetes vem antes da de B.** Motivo: uma conexão que sai do Linux entre as duas leituras já aparece em B.
+- **Falha passageira repete o teste:** `RuntimeError`, `CalledProcessError` e `HTTPException` contam como queda (REQ-E04), até 3 seguidas. `ValueError` e `KeyError` continuam a parar o programa, porque indicam defeito de código.
+- **`./exp analisar` avisa, e não recusa,** se `config.yml`, `experimento/criterios.py` ou `calibracao.json` não são os da campanha. O aviso sai na tela e no alto de `figuras.md`, `tabelas.md` e `apendice.md`. Commit diferente não avisa, porque a análise pode ser corrigida depois da coleta. O apêndice mostra x, δ, commit e hash.
+- **VAL09 e VAL12 ficam como estão.** VAL09 aceita chamadas a mais em C, e VAL12 não vê amostras de B e C que parem antes do fim. Não há causa conhecida para nenhum dos dois. Na preparação, conferir no `manifesto.json` que VAL09 é 0, e não negativo: o relatório só mostra o maior.
+- **Bulkhead sob a admissão e AF13:** os limites não mudam. O texto declara (`para_o_texto.md`).
