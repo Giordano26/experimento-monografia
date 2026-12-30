@@ -149,3 +149,10 @@ def test_req_n04_combinacoes_mostra_quem_serve_e_quem_evitar():
     assert (linhas["SC1", "cb"]["recuperacao_s"], linhas["SC1", "cb"]["voltou"]) == (5.0, "4 de 5")
     assert (linhas["SC1", "base"]["recuperacao_s"], linhas["SC1", "base"]["voltou"]) == ("não voltou", "0 de 5")
     assert linhas["SC2", "blk"]["recuperacao_s"] is None
+
+
+def test_req_n13_diferenca_igual_a_delta_ainda_serve_e_nao_fica_abaixo_da_base():
+    dados = trocar(trocar(tabela(), "y", "blk", "SC1", .22), "y", "adm", "S0", .95)
+    linhas = {(li["cenario"], li["combinacao"]): li for li in recomendacao.combinacoes(Medidas(dados), DELTA)}
+    assert linhas["SC1", "blk"]["serve"] == "sim"
+    assert linhas["S0", "adm"]["abaixo_da_base"] == "não"

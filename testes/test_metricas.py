@@ -5,6 +5,7 @@ import pytest
 
 import sintetico
 from analise import metricas
+from campanha_sintetica import CONFIG
 from experimento import chegadas
 
 MS = 1_000_000
@@ -196,3 +197,10 @@ def test_spec_9_9_no_tempo_em_grupos_de_5_s_do_instante_0_ao_fim_da_carga():
     assert set(tempo["threads"]) == {7}
     assert tempo["fila"][tempo["fila"] > 0].to_dict() == {10: 40}
     assert tempo["sucesso"][tempo["sucesso"] < 1].to_dict() == {20: 0}
+
+
+def test_spec_9_1_a_latencia_conta_do_instante_planejado():
+    dados, manifesto = sintetico.montar("S0")
+    antes = metricas.calcular(dados, manifesto, CONFIG)["latencia_p99_ms"]
+    dados["a_pagamentos"]["enviado_ns"] += 40 * MS
+    assert metricas.calcular(dados, manifesto, CONFIG)["latencia_p99_ms"] == antes

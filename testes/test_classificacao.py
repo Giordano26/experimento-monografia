@@ -128,3 +128,10 @@ def test_contribuicoes_com_os_dois_limiares():
     assert linhas["SC4", 50, "cb"]["contribuicao"] == "indiferente"
     assert linhas["SC4", 50, "cb"]["rodadas"] == "1 2 3 4"
     assert linhas["SC3", 30, "rt"]["contribuicao"] == "acrescenta"
+
+
+@pytest.mark.parametrize("y0, yi, yj, yij, esperada", [
+    (.6, .6, .6, .65, Classe.NEUTRAS), (.6, .6, .6, .55, Classe.NEUTRAS),
+    (.1, .9, .5, .85, Classe.DOMINANCIA), (.6, .6, .3, .55, Classe.COMPENSACAO)])
+def test_req_n02_diferenca_igual_a_delta_nao_conta(y0, yi, yj, yij, esperada):
+    assert classificacao.classe(y0, yi, yj, yij, DELTA) == esperada

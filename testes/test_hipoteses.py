@@ -106,3 +106,9 @@ def test_req_n06_sem_3_rodadas_a_hipotese_nao_e_avaliada():
     assert medido["H0"]["veredito"] == "não avaliada"
     assert medido["H0"]["n"] == 2
     assert medido["H1"]["veredito"] == "confirmada"
+
+
+def test_req_n08_h7_nao_usa_a_rodada_5():
+    """Com a rodada 5, a condicao mudaria ao retirar uma delas, e H7 sairia inconclusiva."""
+    dados = trocar(tabela(), "y", "adm+blk+cb+rt", "SC4", {1: .62, 2: .62, 3: .62, 4: .62, 5: .76})
+    assert vereditos(dados)["H7"]["veredito"] == "confirmada"
