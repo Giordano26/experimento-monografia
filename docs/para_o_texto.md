@@ -56,6 +56,8 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 - [ ] **As 13 limitações da SPEC 14.** Conferir uma a uma na escrita; a lista fica só lá.
 - [ ] **Fila do Tomcat no valor padrão.** É condição para o colapso de H1. (REQ-B02; SPEC 14, item 4)
 - [ ] **Falha total de C e falhas simultâneas em A e C não foram medidas.** (SPEC 2.3)
+- [ ] **Por que a falha total de C ficou fora.** O autor pediu a justificativa em 30/12/2026. A SPEC só registra que y = 0 em todas as combinações. Dizer também o que se deixa de ver: o ganho do circuit breaker em consultas, espera do cliente e pressão sobre C. O texto está no README, seção 9. (SPEC 2.3; 9.8; 14, item 8; `decisoes.md`, 30/12/2026)
+- [ ] **Por que as falhas simultâneas ficaram fora.** O estudo pergunta pelo efeito de cada origem; com as duas juntas, não se saberia a qual atribuir a perda. (SPEC 2.3; 14, item 8; `decisoes.md`, 30/12/2026)
 - [ ] **Afirmações do texto que o experimento não testa.** Conferir a tabela da SPEC 2.3.
 - [ ] **Na rodada 5, a interação `adm`×`cb` se confunde com a noite.** Ela é dividida em quatro noites, um grupo de combinações em cada. A classificação é repetida sem essa rodada. (SPEC 8.4, REQ-N05)
 - [ ] **O efeito de ordem é diagnóstico, e não teste.** Os resíduos por quarto da noite, posição e cenário anterior só mostram se há tendência visível. Teste adiado para a bateria extra conta no quarto do plano. (REQ-N09; `decisoes.md`, fase 14)

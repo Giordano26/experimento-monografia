@@ -273,3 +273,10 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **Vazão de C (divergência 1, AF2):** entra na Tab. 1, em S0 e SC1. É o número de atendimentos que C terminou na janela da coorte, por segundo, sem os da drenagem. A SPEC 9.2 não a define. Motivo da conta: é a mesma da capacidade x na preparação. Isto fecha o "falta decidir" da fase 14.
 - **A coluna `medida` em `tab1.csv`** separa y da vazão de C.
 - **`COMECE_AQUI.md` corrigido** em sete pontos, com o aval do autor. A lista está em `docs/cobertura.md`.
+
+## 30/12/2026: README para a banca
+
+- **`README.md` na raiz,** a pedido do autor, para a banca navegar no projeto. A SPEC 13 não o lista. Ele resume e aponta; em caso de diferença, vale a SPEC.
+- **A ligação entre perguntas (P0 a P8) e hipóteses** no README foi deduzida das tabelas da SPEC 1 e 2.1. A SPEC não a traz pronta.
+- **A falha total de C continua fora,** por decisão do autor, antes de qualquer dado. Motivos: y = 0 em todas as combinações; todas empatariam, e a regra da SPEC 9.8 escolheria a `base`; SC1 já exercita parte do mecanismo. Custo aceito: não se mede se `cb` libera as vagas de `adm` quando C não responde.
+- **Os motivos dos limites, na seção 9 do README,** vêm da SPEC quando ela os traz. Os de falhas simultâneas, C simulado, uma só dependência, fila do Tomcat, falhas independentes e número de repetições foram redigidos agora, porque a SPEC só declara o limite.
