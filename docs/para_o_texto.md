@@ -69,6 +69,7 @@ Marque `[x]` quando o ponto estiver escrito. Nada aqui é resultado do experimen
 - [ ] **Na rodada 5, a interação `adm`×`cb` se confunde com a noite.** Ela é dividida em quatro noites, um grupo de combinações em cada. A classificação é repetida sem essa rodada. (SPEC 8.4, REQ-N05)
 - [ ] **O efeito de ordem é diagnóstico, e não teste.** Os resíduos por quarto da noite, posição e cenário anterior só mostram se há tendência visível. Teste adiado para a bateria extra conta no quarto do plano. (REQ-N09; `decisoes.md`, fase 14)
 - [ ] **O autor vê o uso de CPU e memória durante a coleta.** O painel não mostra y nem r, mas uso alto pode sugerir colapso. As regras de parada, validade e refação são automáticas e não usam o que o autor vê. (REQ-X06; `decisoes.md`, painel de progresso)
+- [ ] **O painel roda durante a coleta, na CPU do orquestrador.** Seis ensaios alternados, com e sem ele, não mostraram efeito no atraso do gerador. O p99 desse atraso varia entre ~1,7 e ~5 ms em SA1, com ou sem painel, longe do limite de 50 ms. (REQ-X06, VAL02; `decisoes.md`, painel de progresso)
 
 ## Depende dos dados
 

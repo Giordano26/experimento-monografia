@@ -298,4 +298,18 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **A thread do painel se fixa na CPU do orquestrador.** Motivo: a afinidade é de cada thread, e a do teste só muda durante o teste.
 - **O painel mostra uso de CPU e memória, mas nem y nem r** (SPEC 11.4). Uso alto pode sugerir colapso de uma combinação. Nenhuma decisão da campanha usa esses números.
 - **O k6 parte com `docker compose --progress quiet`.** Motivo: o aviso "Created" do compose saía por cima do painel. Os erros continuam a aparecer.
-- **Prova de que o painel não interfere:** dois ensaios seguidos, um com e um sem o painel, ambos com 6 de 6 testes válidos. O p99 do atraso de envio ficou entre 1,64 e 2,07 ms com o painel, e entre 1,64 e 1,89 ms sem ele. A maior lacuna do coletor foi de 1.004 ms e de 1.000 ms. É uma execução de cada: mostra que não há efeito grande, e não que o efeito é zero.
+- **Prova de que o painel não interfere (31/12/2026):** seis ensaios seguidos, com a máquina livre, na ordem sem, com, com, sem, sem, com. O terminal era o mesmo, e só o painel mudava. Os 36 testes foram válidos (`saida/ensaio/20261231-125307` a `20261231-132302`).
+
+  | p99 do atraso de envio, em ms (limite de VAL02: 50) | com painel | sem painel |
+  |---|---|---|
+  | SA1, a maior carga (6 testes de cada) | 1,66 a 1,69 | 1,69 a 4,94 |
+  | todos os cenários (18 testes de cada) | 1,63 a 2,50 | 1,66 a 4,94 |
+  | maior lacuna do coletor | 1.006 | 1.001 |
+
+- **O p99 em SA1 às vezes sobe para perto de 5 ms, e o painel não é a causa.** Um ensaio anterior com painel (`20261231-000221`) deu 5,17 e 5,23 ms, e por isso a prova foi refeita. A mesma alta apareceu sem painel (`20261231-131703`: 4,27 e 4,94 ms). A origem não foi achada; parece variação da máquina. São poucas execuções: mostram que não há efeito grande, e não que o efeito é zero.
+- **A conta da `bateria` e da `preparar` sai do disco a cada teste.** Motivo: teste inválido volta para a fila, e uma bateria retomada não começa do zero (REQ-E02). O tempo que falta usa a mesma previsão de REQ-E08, mais a reserva final. Se passar do limite, o painel diz "para no limite". As referências não entram na conta de testes.
+- **O aviso do Ctrl+C aparece dentro do painel.** Motivo: escrito direto no terminal, o painel o apagaria no segundo seguinte. Sem painel, vai para o terminal, como antes.
+- **O vigia da `preparar` devolve o cursor do terminal** quando o processo morre com um sinal. Motivo: o painel o esconde, e o `SIGKILL` do passo 6 não deixa desfazer isso. O último desenho do painel fica na tela.
+- **`construir` guarda a saída do `mvn` e do `docker` e só a mostra se falhar.** Motivo: o docker desenha a própria barra e estragaria o painel.
+- **`status`, `pausar` e `liberar` não têm painel,** porque não são demorados.
+- **`preparar` e `bateria` com o painel foram provados só com execução simulada.** Motivo: só o autor roda esses comandos. O caminho de cada teste é o mesmo do `ensaio`.

@@ -325,7 +325,7 @@ mvn -q verify            # testes Java
 ./exp ensaio             # ~8 min: base e conjunto em S0, SA1 e SC1, com tempos curtos
 ```
 
-No terminal, o ensaio mostra um painel no rodapé: teste e fase atuais, quantos faltam, fim previsto e uso de CPU, memória e disco, com o que sobra. Ele não mostra resultado.
+No terminal, os comandos demorados mostram um painel no rodapé. Em `ensaio`, `preparar` e `bateria`, ele traz o teste e a fase atuais, quantos faltam, o fim previsto e o uso de CPU, memória e disco, com o que sobra. Nos outros, traz a etapa, o tempo e o uso da máquina. Ele não mostra resultado.
 
 O ensaio confere o caminho completo e grava em `saida/ensaio/`. **Ele não gera dado válido.**
 

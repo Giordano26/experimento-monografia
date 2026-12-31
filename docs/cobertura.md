@@ -97,7 +97,7 @@ Situação em 29/12/2026. A SPEC define 94 REQ, e todos estão na tabela.
 | REQ-X03 | mudança bloqueia | test_liberacao, test_noite | coberto |
 | REQ-X04 | confirmação e terminal | test_travas, test_noite, test_preparacao | coberto |
 | REQ-X05 | `construir` recusa depois de liberar | test_liberacao, test_esqueleto | coberto |
-| REQ-X06 | painel que só informa | test_progresso, test_ensaio | em parte: só no `ensaio`; faltam os outros comandos |
+| REQ-X06 | painel que só informa | test_progresso, test_ensaio, test_noite, test_preparacao | coberto |
 | REQ-P01 | `calibracao.json` | test_preparacao, test_relatorio_preparacao | coberto |
 | REQ-P02 | preparação fora da análise | test_preparacao | coberto |
 | REQ-P03 | x fora da faixa segue | test_preparacao | coberto |
