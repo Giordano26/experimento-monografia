@@ -216,7 +216,7 @@ experimento-monografia/
 
 | Assunto | Arquivos |
 |---|---|
-| Comandos | [cli.py](experimento/cli.py), [status.py](experimento/status.py) |
+| Comandos | [cli.py](experimento/cli.py), [status.py](experimento/status.py), [progresso.py](experimento/progresso.py) |
 | Parâmetros e critérios fixos | [configuracao.py](experimento/configuracao.py), [criterios.py](experimento/criterios.py) |
 | Ordem dos testes e lista de chegadas | [plano.py](experimento/plano.py), [chegadas.py](experimento/chegadas.py) |
 | Um teste, do começo ao fim | [execucao.py](experimento/execucao.py), [coletor.py](experimento/coletor.py), [validade.py](experimento/validade.py) |
@@ -324,6 +324,8 @@ mvn -q verify            # testes Java
 .venv/bin/pytest -q      # testes Python; parte deles sobe contêineres
 ./exp ensaio             # ~8 min: base e conjunto em S0, SA1 e SC1, com tempos curtos
 ```
+
+No terminal, o ensaio mostra um painel no rodapé: teste e fase atuais, quantos faltam, fim previsto e uso de CPU, memória e disco, com o que sobra. Ele não mostra resultado.
 
 O ensaio confere o caminho completo e grava em `saida/ensaio/`. **Ele não gera dado válido.**
 

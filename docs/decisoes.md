@@ -289,3 +289,13 @@ Toda decisão que a SPEC não fixou, ou que muda algo já decidido, com o motivo
 - **`./exp analisar` avisa, e não recusa,** se `config.yml`, `experimento/criterios.py` ou `calibracao.json` não são os da campanha. O aviso sai na tela e no alto de `figuras.md`, `tabelas.md` e `apendice.md`. Commit diferente não avisa, porque a análise pode ser corrigida depois da coleta. O apêndice mostra x, δ, commit e hash.
 - **VAL09 e VAL12 ficam como estão.** VAL09 aceita chamadas a mais em C, e VAL12 não vê amostras de B e C que parem antes do fim. Não há causa conhecida para nenhum dos dois. Na preparação, conferir no `manifesto.json` que VAL09 é 0, e não negativo: o relatório só mostra o maior.
 - **Bulkhead sob a admissão e AF13:** os limites não mudam. O texto declara (`para_o_texto.md`).
+
+## 30/12/2026: painel de progresso (REQ-X06)
+
+- **A SPEC ganhou o REQ-X06 e a biblioteca `rich`,** a pedido do autor. Motivo: a biblioteca cuida do rodapé e das mensagens que rolam acima dele. Ela traz `markdown-it-py` e `mdurl`.
+- **Os contêineres são lidos só pelo coletor.** O painel lê o fim da lista que ele já enche. Motivo: nenhuma leitura nova durante a medição. Por isso, fora da carga, aparece "so na carga".
+- **A máquina vem de `/proc/stat` e `/proc/meminfo`,** uma vez por segundo. O C: é lido uma vez, ao abrir. O disco do WSL não aparece, porque o tamanho dele é só um teto.
+- **A thread do painel se fixa na CPU do orquestrador.** Motivo: a afinidade é de cada thread, e a do teste só muda durante o teste.
+- **O painel mostra uso de CPU e memória, mas nem y nem r** (SPEC 11.4). Uso alto pode sugerir colapso de uma combinação. Nenhuma decisão da campanha usa esses números.
+- **O k6 parte com `docker compose --progress quiet`.** Motivo: o aviso "Created" do compose saía por cima do painel. Os erros continuam a aparecer.
+- **Prova de que o painel não interfere:** dois ensaios seguidos, um com e um sem o painel, ambos com 6 de 6 testes válidos. O p99 do atraso de envio ficou entre 1,64 e 2,07 ms com o painel, e entre 1,64 e 1,89 ms sem ele. A maior lacuna do coletor foi de 1.004 ms e de 1.000 ms. É uma execução de cada: mostra que não há efeito grande, e não que o efeito é zero.
