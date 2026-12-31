@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from analise import metricas
-from experimento import configuracao, criterios, execucao
+from experimento import bateria, configuracao, criterios, execucao
+from experimento.progresso import Painel
 
 SAIDA = configuracao.RAIZ / "saida" / "ensaio"  # fora de campanha/ e do git
 CATEGORIAS = ("SUCESSO", "SUCESSO_TARDIO", "RECUSA_ADMISSAO", "RECUSA_BULKHEAD", "RECUSA_CIRCUITO",
@@ -49,33 +50,41 @@ def rodar(config: dict[str, Any], pasta: Path, executar: Callable[..., dict[str,
     """Cada teste em sua pasta. Invalido nao para o ensaio; violacao de invariante para (REQ-M04)."""
     config = encurtar(config)
     x = configuracao.x_em_uso(config, None)
-    total = len(criterios.ENSAIO_COMBINACOES) * len(criterios.ENSAIO_CENARIOS)
     comeco = time.monotonic()
     feitos, resumos, anterior = [], [], None
-    for combinacao in criterios.ENSAIO_COMBINACOES:
-        for posicao, cenario in enumerate(criterios.ENSAIO_CENARIOS, start=1):
+    testes = [(combinacao, posicao, cenario) for combinacao in criterios.ENSAIO_COMBINACOES
+              for posicao, cenario in enumerate(criterios.ENSAIO_CENARIOS, start=1)]
+    previstos = [bateria.previsto_s([], {}, config, cenario, posicao == 1) for _, posicao, cenario in testes]
+    with Painel("Ensaio", config, previstos) as painel:
+        for ordem, (combinacao, posicao, cenario) in enumerate(testes, start=1):
             teste = execucao.Teste(uso="ensaio", n="ensaio", combinacao=combinacao, cenario=cenario,
-                                   reinicia=posicao == 1, ordem=len(feitos) + 1, posicao_na_combinacao=posicao,
+                                   reinicia=posicao == 1, ordem=ordem, posicao_na_combinacao=posicao,
                                    teste_anterior=anterior)
-            print(f"[{teste.ordem}/{total}] {teste.id}...", flush=True)
+            print(f"[{ordem}/{len(testes)}] {teste.id}...", flush=True)
+            painel.teste(f"{combinacao} em {cenario}")
             pasta_do_teste = pasta / teste.id
             pasta_do_teste.mkdir()
-            manifesto = executar(teste, config, x, pasta_do_teste, janela_val03_s=criterios.ENSAIO_VAL03_JANELA_S)
+            manifesto = executar(teste, config, x, pasta_do_teste, janela_val03_s=criterios.ENSAIO_VAL03_JANELA_S,
+                                 painel=painel)
             feitos.append(manifesto)
             resumos.append(metricas.calcular(metricas.ler_teste(pasta_do_teste), manifesto, config))
+            painel.terminou(manifesto["validade"]["valido"])
             anterior = teste.id
             if any(manifesto["invariantes"].values()):
-                _mostrar(feitos, resumos)
-                print(f"\nDEFEITO DE CODIGO em {teste.id}: {manifesto['invariantes']}. O ensaio parou.\n"
-                      "Nao rode mais nada antes de corrigir.")
-                return False
+                break
+    if any(manifesto["invariantes"].values()):
+        _mostrar(feitos, resumos)
+        print(f"\nDEFEITO DE CODIGO em {teste.id}: {manifesto['invariantes']}. O ensaio parou.\n"
+              "Nao rode mais nada antes de corrigir.")
+        return False
     _mostrar(feitos, resumos)
     invalidos = [m["idTeste"] for m in feitos if not m["validade"]["valido"]]
     print(f"\nDuracao: {(time.monotonic() - comeco) / 60:.1f} min.")
     if invalidos:
-        print(f"O ensaio FALHOU: {len(invalidos)} de {total} testes invalidos. Veja o criterio acima e ache a causa.")
+        print(f"O ensaio FALHOU: {len(invalidos)} de {len(testes)} testes invalidos. "
+              "Veja o criterio acima e ache a causa.")
     else:
-        print(f"O ensaio passou: {total} de {total} testes validos, e a reconciliacao fecha.")
+        print(f"O ensaio passou: {len(testes)} de {len(testes)} testes validos, e a reconciliacao fecha.")
     return not invalidos
 
 

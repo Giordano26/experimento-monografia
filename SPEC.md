@@ -164,7 +164,7 @@ orquestrador e análise: Python, fora dos contêineres
 | Resilience4j | **2.4.0**, só `resilience4j-circuitbreaker`, `-bulkhead` e `-retry` | Maven Central, 14/03/2026. Alvo Java 17 |
 | PostgreSQL | **18.7** (`postgres:18.7-bookworm`) | 12/11/2026. A 19.0 acabou de sair |
 | Testcontainers | 2.0.5 (`testcontainers-postgresql`) | gerenciado pelo Spring Boot |
-| Python | 3.12 do Ubuntu 24.04; `pyyaml`, `numpy`, `pandas`, `matplotlib`, `pytest` | versões exatas em `requirements.lock` na fase 0 |
+| Python | 3.12 do Ubuntu 24.04; `pyyaml`, `numpy`, `pandas`, `matplotlib`, `pytest`, `rich` | versões exatas em `requirements.lock` na fase 0; `rich` só para o painel (REQ-X06) |
 | Ubuntu | 24.04 no WSL2 | |
 | Docker Engine | a do repositório oficial, dentro do Ubuntu | não usar Docker Desktop |
 
@@ -973,6 +973,7 @@ Fases são `[início_s, fim_s, múltiplo de x]`, contadas do instante 0. O aquec
 - **REQ-X03** Mudança depois da liberação bloqueia tudo de novo. Se for correção que não toca a medição (por exemplo, texto de relatório), `liberar --hash H --motivo "..."` registra no diário. Se tocar em parâmetro, métrica, cenário, B, C ou gerador: nova versão da spec, nova campanha, nova preparação.
 - **REQ-X04** `preparar`, `liberar` e `bateria` pedem confirmação digitada e se recusam a rodar sem terminal interativo. Isso impede que o agente os dispare.
 - **REQ-X05** `construir` recusa rodar se a campanha atual já tem `liberacao.json`, e explica: imagem nova tem outro ID, e a liberação deixa de valer. Se há preparação concluída e ainda não liberada, avisa que ela terá de ser refeita. Nenhum outro comando gera as imagens do experimento; teste que precise gerar imagem usa outra etiqueta (`-teste`).
+- **REQ-X06** Em terminal, os comandos demorados mostram um painel no rodapé: teste atual, fase, quantos faltam, fim previsto e uso de CPU, memória e disco, com o que sobra. O painel só informa. Não mostra resultado, não altera o teste, e a falha dele não para nada. Os contêineres são lidos só pelo coletor (7.4). A thread do painel fica na CPU do orquestrador (3.4). Sem terminal, a saída é só texto.
 
 ### 11.1 Preparação
 
@@ -1272,7 +1273,7 @@ experimento-monografia/
   gateway/                 B
   adquirente/              C, HttpServer do JDK
   gerador/                 A: gerador.js (k6)
-  experimento/             Python: cli, criterios, plano, chegadas, execucao, validade, preparacao, conferencia, relatorio
+  experimento/             Python: cli, criterios, plano, chegadas, execucao, validade, preparacao, conferencia, relatorio, progresso
   analise/                 Python: metricas, reconciliacao, classificacao, figuras, tabelas
   testes/                  pytest
   scripts/                 sysctl, verificação do Windows

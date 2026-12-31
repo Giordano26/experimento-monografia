@@ -21,6 +21,7 @@ from analise import metricas, reconciliacao
 from experimento import chegadas, configuracao, criterios, validade
 from experimento.coletor import COLUNAS as COLUNAS_RECURSOS
 from experimento.coletor import GERADOR, SEMPRE_NO_AR, Coletor, cpus, deslocamento_ns, ids_dos_conteineres
+from experimento.progresso import Painel
 
 PROJETO = "experimento"
 ARQUIVO_CHEGADAS = "chegadas.json"
@@ -77,8 +78,10 @@ class TesteEmC:
 
 
 def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projeto: str = PROJETO,
-             janela_val03_s: float = criterios.VAL03_JANELA_S, hash_configuracao: str = "") -> dict[str, Any]:
+             janela_val03_s: float = criterios.VAL03_JANELA_S, hash_configuracao: str = "",
+             painel: Painel | None = None) -> dict[str, Any]:
     """Roda o teste, grava os 8 arquivos, julga, grava o manifesto em `pasta` e o devolve."""
+    painel = painel or Painel()  # sem `with`, nao aparece
     profiles, config = configuracao.combinacao(config, teste.combinacao)
     esperada = configuracao.config_esperada_de_b(config, profiles)
     tempos = config["tempos_s"]
@@ -86,6 +89,7 @@ def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projet
         # 1. B com a combinacao pedida, e a JVM dele aquecida
         inicio = time.monotonic()
         if teste.reinicia:
+            painel.fase("reinicio de B e aquecimento da JVM", config["previsao_s"]["reinicio"])
             _recriar_b(config, profiles, projeto)
             conferir_config(_ler(ADMIN_B, "/config"), esperada)
             _aquecer_jvm(config, pasta, projeto)
@@ -93,6 +97,7 @@ def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projet
 
         # 2. Tudo zerado e conferido
         inicio = time.monotonic()
+        painel.fase("zeragem")
         _zerar(tempos["drenagem_max"])
         config_b = _ler(ADMIN_B, "/config")
         conferir_config(config_b, esperada)
@@ -105,11 +110,14 @@ def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projet
         lista = chegadas.lista_do_teste(config, teste.cenario, teste.n, x)
         prefixo = chegadas.prefixo(teste.id, teste.tentativa)
         with Coletor(config, projeto) as coletor:
+            painel.recursos(coletor.linhas)
             with _k6(config, pasta, lista, chegadas.usuarios_virtuais(config, trechos), prefixo,
                      tempos["preparo_partida"], projeto) as k6:
                 agenda = agenda_de_c(config, teste.cenario, teste.n, k6.t0_ns)
                 _admin(ADMIN_C, "POST", "/agenda", agenda)
                 deslocamento_na_partida = deslocamento_ns()
+                painel.carga(k6.t0_ns, tempos["aquecimento"], trechos[-1][1],
+                             config["cenarios"][teste.cenario].get("recuperacao_de"), tempos["espera_desistencia"])
 
                 # 4. Fim da carga, mais o tempo de A desistir de tudo
                 fim_da_carga_ns = k6.t0_ns + round((trechos[-1][1] + tempos["espera_desistencia"]) * S)
@@ -117,6 +125,7 @@ def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projet
 
             # 5. Drenagem
             inicio_drenagem_ns = time.monotonic_ns()
+            painel.fase("drenagem")
             _acelerar_c()
             _esperar_parados(tempos["drenagem_max"])
             fim_drenagem_ns = time.monotonic_ns()
@@ -124,6 +133,7 @@ def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projet
         partidas_no_fim = _partidas_dos_conteineres(projeto, SEMPRE_NO_AR)
 
         # 6. Exportacao
+        painel.fase("exportacao e conferencia")
         relogio = chegadas.resumir_relogio(coletor.deslocamentos)
         pagamentos, consultas = chegadas.converter_saida(
             linhas, lista, trechos, prefixo, config["gerador"]["desistencia_ms"], relogio["deslocamentoNs"])
@@ -293,7 +303,7 @@ def iniciar_k6(config: dict[str, Any], pasta: Path, t0_ns: int, vus: int, prefix
         "URL_PAGAMENTO": url_pagamento,
         "URL_CONSULTA": url_consulta,
     }
-    comando = ["docker", "compose", "-p", projeto, "run", "--rm", "--no-deps", "-T",
+    comando = ["docker", "compose", "--progress", "quiet", "-p", projeto, "run", "--rm", "--no-deps", "-T",
                "-v", f"{pasta.resolve()}:/dados"]
     for nome, valor in variaveis.items():
         comando += ["-e", f"{nome}={valor}"]

@@ -24,7 +24,7 @@ class Executor:
         self._validades, self._invariantes = validades or {}, invariantes or {}
         self._dados, self._manifesto = sintetico.montar("S0")
 
-    def __call__(self, teste, config, x, pasta, janela_val03_s):
+    def __call__(self, teste, config, x, pasta, janela_val03_s, painel):
         self.testes.append(teste)
         self.chamadas.append({"config": config, "x": x, "pasta": pasta, "janela_val03_s": janela_val03_s})
         for nome, tabela in self._dados.items():

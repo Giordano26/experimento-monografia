@@ -3,7 +3,9 @@ cycler==0.12.1
 fonttools==4.69.1
 iniconfig==2.3.1
 kiwisolver==1.5.1
+markdown-it-py==4.4.0
 matplotlib==3.11.2
+mdurl==0.1.2
 numpy==2.5.5
 packaging==26.4
 pandas==3.1.2
@@ -14,4 +16,5 @@ pyparsing==3.3.4
 pytest==9.2.0
 python-dateutil==4.0.0
 PyYAML==6.0.5
+rich==15.0.0
 tzdata==2026.6
