@@ -23,9 +23,11 @@ from experimento.campanha import Campanha, Tentativa
 from experimento.execucao import Teste, TesteEmC, TesteInterrompido
 from experimento.liberacao import CALIBRACAO, PLANO, Projeto
 from experimento.maquina import Item
+from experimento.progresso import Painel
 from experimento.travas import Recusa
 
 DO_ZERO = "./exp preparar --do-zero"
+MOSTRA_O_CURSOR = "\x1b[?25h"
 
 
 @dataclass(frozen=True)
@@ -54,13 +56,14 @@ def comando(do_zero: bool) -> int:
     pasta = configuracao.pasta_da_campanha(config)
     if not comecar(pasta, config, liberacao.ler_projeto(config), do_zero):
         return 0
-    return com_vigia(lambda: rodar(pasta, config, ambiente_real(pasta, config)),
+    painel = Painel("Preparacao", config, rodape="Ctrl+C: para depois do teste atual")
+    return com_vigia(lambda: rodar(pasta, config, ambiente_real(pasta, config, painel), painel),
                      calibracao.campanha_da_preparacao(pasta, config), criterios.PREPARACAO_VIGIA_ESPERA_S)
 
 
-def ambiente_real(pasta: Path, config: dict[str, Any]) -> Ambiente:
+def ambiente_real(pasta: Path, config: dict[str, Any], painel: Painel) -> Ambiente:
     def executar(teste: Teste, x: float, pasta_do_teste: Path) -> None:
-        execucao.executar(teste, config, x, pasta_do_teste)
+        execucao.executar(teste, config, x, pasta_do_teste, painel=painel)
 
     def executar_e_cair(teste: Teste, x: float, pasta_do_teste: Path, anotar: Callable[[], None]) -> None:
         cair_no_meio(lambda: executar(teste, x, pasta_do_teste), meio_do_teste_s(pasta, config, teste), anotar)
@@ -68,7 +71,7 @@ def ambiente_real(pasta: Path, config: dict[str, Any]) -> Ambiente:
     return Ambiente(
         ler_projeto=lambda: liberacao.ler_projeto(config), conferir_maquina=lambda: maquina.conferir(config),
         versoes=maquina.versoes, executar=executar,
-        executar_em_c=lambda teste, pasta_do_teste: execucao.executar_em_c(teste, config, pasta_do_teste),
+        executar_em_c=lambda teste, pasta_do_teste: execucao.executar_em_c(teste, config, pasta_do_teste, painel=painel),
         executar_e_cair=executar_e_cair, derrubar=lambda: execucao.derrubar(config), medir=calibracao.medir_do_disco)
 
 
@@ -190,18 +193,21 @@ def _em_outro_processo(rodar_: Callable[[], int]) -> int:
     filho = multiprocessing.get_context("fork").Process(target=lambda: sys.exit(rodar_()))
     filho.start()
     filho.join()
+    if filho.exitcode < 0 and sys.stdout.isatty():
+        print(MOSTRA_O_CURSOR, end="", flush=True)  # o painel o esconde, e quem morre com um sinal nao o devolve
     return filho.exitcode
 
 
 # --- os passos ---
 
-def rodar(pasta: Path, config: dict[str, Any], amb: Ambiente) -> int:
+def rodar(pasta: Path, config: dict[str, Any], amb: Ambiente, painel: Painel | None = None) -> int:
     """Faz o que falta. Termine ou pare, gera o relatorio (REQ-P06)."""
     campanha = calibracao.campanha_da_preparacao(pasta, config)
     motivo, deixa_conteineres = None, False
-    with travas.CtrlC() as ctrl_c:
+    painel = painel or Painel()
+    with painel, travas.CtrlC(painel.avisar) as ctrl_c:
         try:
-            _Preparacao(pasta, config, amb, campanha, ctrl_c).rodar()
+            _Preparacao(pasta, config, amb, campanha, ctrl_c, painel).rodar()
         except _Parou as parou:
             motivo, deixa_conteineres = str(parou), parou.deixa_conteineres
         except KeyboardInterrupt:
@@ -213,6 +219,7 @@ def rodar(pasta: Path, config: dict[str, Any], amb: Ambiente) -> int:
         with contextlib.suppress(OSError):  # com o disco cheio, a mensagem ainda tem de chegar a tela
             campanha.registrar("fim", motivo=motivo)
         if not deixa_conteineres:
+            painel.fase("limpeza")
             try:
                 amb.derrubar()
             except TesteInterrompido as erro:
@@ -228,9 +235,9 @@ class _Preparacao:
     """Uma chamada. O que ja foi feito vem sempre do disco (REQ-E02)."""
 
     def __init__(self, pasta: Path, config: dict[str, Any], amb: Ambiente, campanha: Campanha,
-                 ctrl_c: travas.CtrlC) -> None:
+                 ctrl_c: travas.CtrlC, painel: Painel) -> None:
         self._pasta, self._config, self._amb = pasta, config, amb
-        self._campanha, self._ctrl_c = campanha, ctrl_c
+        self._campanha, self._ctrl_c, self._painel = campanha, ctrl_c, painel
         self._anterior: Teste | None = None  # o ultimo com B, nesta chamada
         self._posicao = 0
 
@@ -239,6 +246,8 @@ class _Preparacao:
             for t in tentativas:
                 self._conferir_invariantes(id_, t)
         self._campanha.registrar("inicio")
+        self._por_na_fila()
+        self._painel.fase("limpeza")
         bateria.recolher(self._campanha)
         self._amb.derrubar()
 
@@ -254,6 +263,7 @@ class _Preparacao:
         self._concluir()
 
     def _passo_da_maquina(self) -> None:
+        self._painel.fase("conferencia da maquina")
         itens = self._amb.conferir_maquina()
         maquina.mostrar(itens)
         self._campanha.registrar("maquina", versoes=self._amb.versoes(), itens=[dataclasses.asdict(i) for i in itens])
@@ -280,6 +290,7 @@ class _Preparacao:
             numero, pasta = self._campanha.abrir(TESTE_DA_QUEDA.id)
             gravadas = [f"{id_}/{t.pasta.name}" for id_, ts in self._ler().items() for t in ts if t.manifesto]
             teste = dataclasses.replace(TESTE_DA_QUEDA, tentativa=numero)
+            self._mostrar(TESTE_DA_QUEDA, numero)
             self._amb.executar_e_cair(teste, x, pasta, lambda: self._campanha.registrar(
                 EVENTO_QUEDA, teste=teste.id, gravadas=gravadas))
             raise _Parou("a queda de proposito nao aconteceu.\nProximo passo: mande esta mensagem no chat",
@@ -317,6 +328,7 @@ class _Preparacao:
         numero, pasta = self._campanha.abrir(teste.id)
         print(f"{teste.id}, tentativa {numero}...", flush=True)
         self._campanha.registrar("comeco", teste=teste.id, tentativa=numero)
+        self._mostrar(teste, numero)
         if isinstance(teste, TesteEmC):
             self._amb.executar_em_c(dataclasses.replace(teste, tentativa=numero), pasta)
         else:
@@ -327,11 +339,30 @@ class _Preparacao:
                 teste_anterior=self._anterior.id if self._anterior else None), x, pasta)
             self._anterior = teste
         feita = self._campanha.concluir(teste.id, numero)
+        self._painel.terminou(feita.valida)
         if feita.defeito:
             raise OSError(f"{teste.id} mudou no disco logo depois de gravado: {feita.defeito}")
         self._conferir_invariantes(teste.id, feita)
         if not feita.valida:
             print(f"    INVALIDO: {bateria.reprovados(feita)}", flush=True)
+
+    def _mostrar(self, teste: Teste | TesteEmC, tentativa: int) -> None:
+        self._por_na_fila(teste)
+        nome = teste.id if isinstance(teste, TesteEmC) else f"{teste.combinacao} em {teste.cenario}"
+        self._painel.teste(nome + (f", tentativa {tentativa}" if tentativa > 1 else ""))
+
+    def _por_na_fila(self, atual: Teste | TesteEmC | None = None) -> None:
+        """Conta ao painel quantos acabaram e quanto deve levar cada um que falta. O atual vem primeiro."""
+        lidas = self._ler()
+        todos = calibracao.todos_os_testes(self._config)
+        faltam = [t for t in todos if t.id != getattr(atual, "id", None) and calibracao.valida(lidas[t.id]) is None
+                  and sum(a.conta for a in lidas[t.id]) < criterios.PREPARACAO_TENTATIVAS]
+        fila = ([atual] if atual else []) + faltam
+        validos = [a.manifesto for ts in lidas.values() for a in ts if a.valida and "duracaoS" in a.manifesto]
+        self._painel.fila(len(todos) - len(fila), [
+            calibracao.previsto_em_c_s(t, self._config) if isinstance(t, TesteEmC) else bateria.previsto_s(
+                validos, {}, self._config, t.cenario, reinicia=antes is None or antes.combinacao != t.combinacao)
+            for antes, t in zip([None, *(t if isinstance(t, Teste) else None for t in fila)], fila)])
 
     def _parar_se_preciso(self) -> None:
         if self._ctrl_c.pedido:

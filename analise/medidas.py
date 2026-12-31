@@ -10,6 +10,7 @@ import pandas as pd
 from analise import metricas
 from experimento import criterios, plano
 from experimento.campanha import Tentativa
+from experimento.progresso import Painel
 
 Medir = Callable[[Tentativa, dict[str, Any]], dict[str, Any]]
 
@@ -23,10 +24,10 @@ def valida(tentativas: Iterable[Tentativa]) -> Tentativa | None:
 
 
 def carregar(lidas: Mapping[str, Sequence[Tentativa]], config: dict[str, Any],
-             medir: Medir = medir_do_disco) -> pd.DataFrame:
+             medir: Medir = medir_do_disco, painel: Painel | None = None) -> pd.DataFrame:
     """Uma linha por teste valido, na ordem do plano. A complementar leva a rodada daquela noite (REQ-N08)."""
     linhas = []
-    for t in plano.gerar(config):
+    for t in (painel or Painel()).cada("medidas de cada teste", plano.gerar(config)):
         if feita := valida(lidas[t.id]):
             m = feita.manifesto
             linhas.append({"teste": t.id, "bateria": t.bateria, "rodada": t.rodada or t.bateria,

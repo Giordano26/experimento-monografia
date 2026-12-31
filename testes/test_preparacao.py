@@ -12,6 +12,7 @@ from experimento import calibracao, cli, liberacao, plano, preparacao, status, t
 from experimento.campanha import Campanha, Tentativa
 from experimento.execucao import TesteInterrompido
 from experimento.maquina import Item
+from experimento.progresso import Painel
 from experimento.travas import Recusa
 from preparacao_simulada import Simulada
 
@@ -345,3 +346,28 @@ def test_spec_11_comandos_da_preparacao(monkeypatch):
     assert pedidos == [False, True, "relatorio"]
     with pytest.raises(SystemExit):
         cli.main(["relatorio", "preparacao", "1"])
+
+
+# --- REQ-X06 ---
+
+def test_req_x06_o_painel_conta_os_25_testes_e_termina_sem_nenhum(sem_queda, monkeypatch):
+    filas = []
+    monkeypatch.setattr(Painel, "fila", lambda self, prontos, previstos: filas.append((prontos, previstos)))
+    assert sem_queda.rodar_aqui(Painel()) == 0
+    assert [(prontos, len(previstos)) for prontos, previstos in filas] == [(0, 25)] + [(i, 25 - i) for i in range(25)]
+    assert 60 * 60 < sum(filas[0][1]) < 120 * 60, "a preparacao leva cerca de 1,5 h"
+
+
+def test_req_x06_invalido_na_preparacao_e_contado_ate_a_ultima_tentativa(sem_queda, monkeypatch):
+    prontos = []
+    monkeypatch.setattr(Painel, "fila", lambda self, n, previstos: prontos.append((n, len(previstos))))
+    sem_queda.invalido = lambda t: t.id == "gerador"
+    sem_queda.rodar_aqui(Painel())
+    assert prontos[:4] == [(0, 25), (0, 25), (0, 25), (1, 24)], "duas tentativas, e nao e obrigatorio"
+
+
+def test_req_x06_quem_morre_com_um_sinal_deixa_o_cursor_a_mostra(prep, monkeypatch, capsys):
+    monkeypatch.setattr(preparacao.sys.stdout, "isatty", lambda: True)
+    prep.comecar()
+    assert prep.rodar() == 0
+    assert capsys.readouterr().out.count(preparacao.MOSTRA_O_CURSOR) == 1

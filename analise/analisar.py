@@ -11,6 +11,7 @@ from analise import apendice, calculos, figuras, medidas, metricas, tabelas
 from analise.calculos import Resultados
 from experimento import configuracao, liberacao, plano
 from experimento.campanha import Campanha, Situacao, Tentativa
+from experimento.progresso import Painel
 from experimento.travas import Recusa
 
 SAIDA = configuracao.RAIZ / "saida"
@@ -66,18 +67,21 @@ def _no_tempo_do_disco(tentativa: Tentativa, config: dict[str, Any]) -> pd.DataF
 def comando(parcial: bool) -> int:
     config = configuracao.carregar()
     campanha = Campanha(configuracao.pasta_da_campanha(config), config["limites"]["max_refacoes"])
-    pasta = rodar(campanha, config, SAIDA, parcial)
+    with Painel("Analisar", config, conta="Itens") as painel:
+        pasta = rodar(campanha, config, SAIDA, parcial, painel=painel)
     print(f"Pronto: figuras, tabelas e apendice em {pasta}\nProximo passo: abra figuras.md, tabelas.md e apendice.md.")
     return 0
 
 
 def rodar(campanha: Campanha, config: dict[str, Any], saida: Path, parcial: bool,
-          medir: medidas.Medir = medidas.medir_do_disco, medir_no_tempo: MedirNoTempo = _no_tempo_do_disco) -> Path:
+          medir: medidas.Medir = medidas.medir_do_disco, medir_no_tempo: MedirNoTempo = _no_tempo_do_disco,
+          painel: Painel | None = None) -> Path:
     """Devolve a pasta escrita. Uma analise parcial nunca se mistura com a final."""
+    painel = painel or Painel()
     if liberacao.preparacao_concluida(campanha.pasta) is None:
         raise Recusa("Ainda nao ha o que analisar: a preparacao nao terminou.\nProximo passo: ./exp status")
     print("Lendo e conferindo os testes da campanha...", flush=True)
-    lidas = {t.id: campanha.tentativas(t.id) for t in plano.gerar(config)}
+    lidas = {t.id: campanha.tentativas(t.id) for t in painel.cada("leitura dos testes", plano.gerar(config))}
     faltam = sum(campanha.situacao(ts) in (Situacao.PENDENTE, Situacao.REFAZER) for ts in lidas.values())
     if faltam and not parcial:
         raise Recusa(f"A campanha nao terminou: faltam {faltam} testes. Nao decida nada com resultado pela metade.\n"
@@ -95,10 +99,10 @@ def rodar(campanha: Campanha, config: dict[str, Any], saida: Path, parcial: bool
     pasta = saida / ("parcial" if faltam else "analise")
     pasta.mkdir(parents=True, exist_ok=True)
 
-    r = calculos.calcular(campanha, lidas, config, medir)
-    tempo = _no_tempo(lidas, config, medir_no_tempo)
+    r = calculos.calcular(campanha, lidas, config, medir, painel)
+    tempo = _no_tempo(lidas, config, medir_no_tempo, painel)
     print("Escrevendo figuras e tabelas...", flush=True)
-    _Escritor(pasta, marca, mudou).escrever(r, tempo, *apendice.fazer(campanha, lidas, r, medir))
+    _Escritor(pasta, marca, mudou, painel).escrever(r, tempo, *apendice.fazer(campanha, lidas, r, medir))
     return pasta
 
 
@@ -111,20 +115,21 @@ def conferir_afirmacoes(saidas: Sequence[Saida]) -> None:
         raise SemRastro(f"Sem figura nem tabela: {', '.join(orfas)}")
 
 
-def _no_tempo(lidas: Mapping[str, Sequence[Tentativa]], config: dict[str, Any], medir: MedirNoTempo) -> pd.DataFrame:
+def _no_tempo(lidas: Mapping[str, Sequence[Tentativa]], config: dict[str, Any], medir: MedirNoTempo,
+              painel: Painel) -> pd.DataFrame:
     """So os testes que as figuras 0 e 4 mostram."""
     precisa = {("base", s) for s in figuras.CENARIOS_DA_FIG0}
     precisa |= {(c, s) for c in figuras.COMBINACOES_DA_FIG4 for s in figuras.CENARIOS_DA_FIG4}
     partes = [medir(feita, config).assign(cenario=t.cenario, combinacao=t.combinacao, rodada=t.rodada)
-              for t in plano.gerar(config) if (t.combinacao, t.cenario) in precisa
+              for t in painel.cada("medidas no tempo", plano.gerar(config)) if (t.combinacao, t.cenario) in precisa
               and (feita := medidas.valida(lidas[t.id]))]
     colunas = ["cenario", "combinacao", "rodada", "t_s", "threads", "fila", "sucesso"]
     return pd.concat(partes, ignore_index=True)[colunas] if partes else pd.DataFrame(columns=colunas)
 
 
 class _Escritor:
-    def __init__(self, pasta: Path, marca: str, mudou: Sequence[str]) -> None:
-        self._pasta, self._marca = pasta, marca
+    def __init__(self, pasta: Path, marca: str, mudou: Sequence[str], painel: Painel) -> None:
+        self._pasta, self._marca, self._painel = pasta, marca, painel
         self._aviso = (f"**ATENÇÃO: mudou depois da campanha: {', '.join(mudou)}. Estes resultados não são os da "
                        "configuração liberada.**\n\n") if mudou else ""
 
@@ -135,7 +140,7 @@ class _Escritor:
         self._md("apendice", "Apêndice", texto_do_apendice)
 
         secoes = []
-        for s in FIGURAS:
+        for s in self._painel.cada("figuras", FIGURAS):
             figura, numeros = s.fazer(r, tempo)
             if self._marca:
                 figuras.marcar(figura, self._marca)
@@ -147,7 +152,7 @@ class _Escritor:
         self._md("figuras", "Figuras", "\n\n".join(secoes))
 
         secoes = []
-        for s in TABELAS:
+        for s in self._painel.cada("tabelas", TABELAS):
             numeros, texto = s.fazer(r)
             self._csv(s.nome, numeros)
             secoes.append(f"{_cabeca(s)}\n\n{texto}")

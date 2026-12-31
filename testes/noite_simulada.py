@@ -43,7 +43,7 @@ class Noite:
         self.medidas = REFERENCIAS | {"y": 1.0}
         self.referencias = Executor()  # os testes da conferencia, separados dos da bateria
 
-    def rodar(self, qual=1, executar=None, limite_horas=None, ler=RODAR):
+    def rodar(self, qual=1, executar=None, limite_horas=None, ler=RODAR, painel=None):
         def derrubar() -> None:
             self.derrubadas += 1
 
@@ -52,7 +52,7 @@ class Noite:
         def separar(teste, pasta) -> None:
             (self.referencias if teste.n == "ref" else do_plano)(teste, pasta)
         return noite.rodar(self.config, self.pasta, qual, limite_horas, lambda: self.projeto, ler,
-                           separar, derrubar, lambda: self.maquina, lambda *_: self.medidas)
+                           separar, derrubar, lambda: self.maquina, lambda *_: self.medidas, painel)
 
     def status(self) -> str:
         return status.texto(self.config, self.pasta, lambda: self.projeto)

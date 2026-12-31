@@ -183,8 +183,10 @@ def executar(teste: Teste, config: dict[str, Any], x: float, pasta: Path, projet
     return manifesto
 
 
-def executar_em_c(teste: TesteEmC, config: dict[str, Any], pasta: Path, projeto: str = PROJETO) -> dict[str, Any]:
+def executar_em_c(teste: TesteEmC, config: dict[str, Any], pasta: Path, projeto: str = PROJETO,
+                  painel: Painel | None = None) -> dict[str, Any]:
     """Roda o teste, julga e grava o manifesto, com as medidas, em `pasta`. As consultas vao a GET /saude de C."""
+    painel = painel or Painel()
     tempos, trechos = config["tempos_s"], list(teste.trechos)
     config = config | {"gerador": config["gerador"] | {"consultas_por_s": teste.consultas_por_s}}
     sementes = {fluxo: chegadas.semente(config["semente"], fluxo, teste.n)
@@ -193,25 +195,30 @@ def executar_em_c(teste: TesteEmC, config: dict[str, Any], pasta: Path, projeto:
     prefixo = chegadas.prefixo(teste.id, teste.tentativa)
     so_c = ("adquirente",)
     with _nas_cpus_do_orquestrador(config):
+        painel.fase("C no ar e zeragem")
         _subir_c(config, projeto)
         _esperar_parados(tempos["drenagem_max"], com_b=False)
         _admin(ADMIN_C, "POST", "/zerar")
         partidas = _partidas_dos_conteineres(projeto, so_c)
         preparo_s = tempos["preparo_partida"] - tempos["aquecimento"] - trechos[0][0]
         with Coletor(config, projeto, so_c) as coletor:
+            painel.recursos(coletor.linhas)
             with _k6(config, pasta, lista, chegadas.usuarios_virtuais(config, trechos), prefixo, preparo_s, projeto,
                      URL_COBRANCA, URL_SAUDE_C) as k6:
                 _admin(ADMIN_C, "POST", "/agenda", {
                     "sementeTempo": sementes["tempoC"], "sementeFalha": sementes["falhaC"], "trechos": []})
                 if teste.drenando:
                     _acelerar_c()
+                painel.carga(k6.t0_ns, -trechos[0][0], trechos[-1][1], None, tempos["espera_desistencia"])
                 fim_da_carga_ns = k6.t0_ns + round((trechos[-1][1] + tempos["espera_desistencia"]) * S)
                 linhas = _esperar_fim_da_carga(k6, fim_da_carga_ns)
+            painel.fase("drenagem")
             _acelerar_c()
             _esperar_parados(tempos["drenagem_max"], com_b=False)
         coletor.conferir()
         partidas_no_fim = _partidas_dos_conteineres(projeto, so_c)
 
+        painel.fase("exportacao e conferencia")
         relogio = chegadas.resumir_relogio(coletor.deslocamentos)
         pagamentos, consultas = chegadas.converter_saida(
             linhas, lista, trechos, prefixo, config["gerador"]["desistencia_ms"], relogio["deslocamentoNs"])

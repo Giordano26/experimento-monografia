@@ -13,6 +13,7 @@ from analise import medidas as leitura
 from analise.medidas import Medidas
 from experimento import configuracao
 from experimento.campanha import Campanha, Tentativa
+from experimento.progresso import Painel
 
 Linhas = list[dict[str, Any]]
 
@@ -39,12 +40,12 @@ class Resultados:
 
 
 def calcular(campanha: Campanha, lidas: Mapping[str, Sequence[Tentativa]], config: dict[str, Any],
-             medir: leitura.Medir = leitura.medir_do_disco) -> Resultados:
+             medir: leitura.Medir = leitura.medir_do_disco, painel: Painel | None = None) -> Resultados:
     """lidas: as tentativas de cada teste. O delta e o x sao os travados na calibracao (REQ-N01)."""
     arquivo = campanha.pasta / "calibracao.json"
     x = configuracao.x_em_uso(config, arquivo)
     delta = json.loads(arquivo.read_text(encoding="utf-8"))["delta"]
-    tabela = leitura.carregar(lidas, config, medir)
+    tabela = leitura.carregar(lidas, config, medir, painel)
     medidas = Medidas(tabela)
     return Resultados(
         config, x, delta, tabela, medidas,

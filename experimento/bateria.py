@@ -11,6 +11,7 @@ from experimento import criterios
 from experimento.campanha import Campanha, Situacao, Tentativa
 from experimento.execucao import Teste, TesteInterrompido
 from experimento.plano import BATERIAS, Planejado
+from experimento.progresso import Painel
 
 EXTRA = "extra"
 
@@ -42,7 +43,7 @@ Parar = Callable[[], tuple[Fim, str] | None]
 def rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], config: dict[str, Any],
           executar: Callable[[Teste, Path], Any], derrubar: Callable[[], None], preparacao: Mapping[str, float],
           limite_s: float, decorrido_s: Callable[[], float], parar: Parar = lambda: None,
-          conferir: Parar = lambda: None) -> Resultado:
+          conferir: Parar = lambda: None, painel: Painel | None = None) -> Resultado:
     """Comeca ou continua a bateria `qual` (1 a 4, ou "extra").
 
     executar: grava o teste e o manifesto na pasta dada. derrubar: remove os conteineres.
@@ -53,7 +54,7 @@ def rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], confi
     """
     try:
         resultado = _rodar(campanha, qual, plano, config, executar, derrubar, preparacao, limite_s, decorrido_s,
-                           parar, conferir)
+                           parar, conferir, painel or Painel())
     except (TesteInterrompido, OSError) as erro:
         no_meio = "".join(f"{nome} sera refeito, e isso nao conta como tentativa.\n"
                           for nome in campanha.em_andamento())
@@ -68,7 +69,8 @@ def rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], confi
 
 def _rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], config: dict[str, Any],
            executar: Callable[[Teste, Path], Any], derrubar: Callable[[], None], preparacao: Mapping[str, float],
-           limite_s: float, decorrido_s: Callable[[], float], parar: Parar, conferir: Parar) -> Resultado:
+           limite_s: float, decorrido_s: Callable[[], float], parar: Parar, conferir: Parar,
+           painel: Painel) -> Resultado:
     limites = config["limites"]
     # Cada entrada e lida do disco: todas aqui, e a de cada teste de novo depois que ele roda (REQ-E02).
     lidas = {t.id: campanha.tentativas(t.id) for t in plano}
@@ -107,7 +109,19 @@ def _rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], conf
         recolher(campanha)
         derrubar()
 
+    def por_na_fila(atual: Planejado | None = None, previsto: float = 0) -> None:
+        """Conta ao painel quantos acabaram e quanto deve levar cada um que falta."""
+        situacoes = {t: campanha.situacao(lidas[t.id]) for t in testes}
+        faltam = [t for t, s in situacoes.items() if s in (Situacao.PENDENTE, Situacao.REFAZER)]
+        validos = [a.manifesto for tentativas in lidas.values() for a in tentativas if a.valida]
+        por_tipo = {tipo: previsto_s(validos, preparacao, config, *tipo)
+                    for tipo in {(t.cenario, t.reinicia or situacoes[t] is Situacao.REFAZER) for t in faltam}}
+        depois = [por_tipo[t.cenario, t.reinicia or situacoes[t] is Situacao.REFAZER] for t in faltam if t != atual]
+        painel.fila(len(testes) - len(faltam), ([previsto] if atual else []) + depois, limites["reserva_final_s"])
+
     campanha.registrar("inicio", bateria=qual)
+    por_na_fila()
+    painel.fase("limpeza")
     limpar()
     if parada := conferir():
         fim, texto = parada
@@ -137,6 +151,8 @@ def _rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], conf
                 posicao = 1 if reinicia else posicao + 1
                 numero, pasta = campanha.abrir(t.id)
                 print(f"[{t.ordem}] {t.id}, tentativa {numero}...", flush=True)
+                por_na_fila(t, previsto)
+                painel.teste(f"{t.combinacao} em {t.cenario}" + (f", tentativa {numero}" if numero > 1 else ""))
                 teste = Teste(uso=t.uso, n=t.n, combinacao=t.combinacao, cenario=t.cenario, tentativa=numero,
                               reinicia=reinicia, bateria=t.bateria, rodada=t.rodada, ordem=t.ordem,
                               posicao_na_combinacao=posicao, teste_anterior=anterior.id if anterior else None)
@@ -155,6 +171,7 @@ def _rodar(campanha: Campanha, qual: int | str, plano: Sequence[Planejado], conf
                 raise OSError(f"{t.id} mudou no disco logo depois de gravado: {feita.defeito}")
             lidas[t.id] = campanha.tentativas(t.id)
             anterior = t
+            painel.terminou(feita.valida)
 
             if feita.violacoes:
                 return violacao(t.id, feita)

@@ -66,6 +66,13 @@ def obrigatorios(config: dict[str, Any]) -> list[str]:
                            *(t for grupo in criterios.PREPARACAO_GRUPOS for t in testes_de_variacao(grupo)))]
 
 
+def previsto_em_c_s(teste: TesteEmC, config: dict[str, Any]) -> float:
+    """Quanto deve durar, para o painel. Como em 8.1, sem o que e de B."""
+    tempos, previsao = config["tempos_s"], config["previsao_s"]
+    return (previsao["zeragem"] + teste.trechos[-1][1] - teste.trechos[0][0] + tempos["espera_desistencia"]
+            + previsao["drenagem"] + previsao["exportacao"])
+
+
 # --- o que se tira deles ---
 
 def ler(campanha: Campanha, config: dict[str, Any]) -> dict[str, list[Tentativa]]:

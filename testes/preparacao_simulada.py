@@ -16,6 +16,7 @@ from experimento import calibracao, preparacao
 from experimento.campanha import Campanha, Tentativa
 from experimento.execucao import Teste, TesteEmC
 from experimento.maquina import Item
+from experimento.progresso import Painel
 
 PREPARAR = lambda _: "preparar"  # noqa: E731
 CRITERIOS = bateria_simulada.CRITERIOS | {
@@ -114,9 +115,9 @@ class Simulada:
         return preparacao.com_vigia(lambda: preparacao.rodar(self.pasta, self.config, self.ambiente()),
                                     self.campanha, espera_s=0)
 
-    def rodar_aqui(self) -> int:
+    def rodar_aqui(self, painel: Painel | None = None) -> int:
         """Sem vigia, neste processo: para os testes que nao chegam a queda, ou que ja passaram dela."""
-        return preparacao.rodar(self.pasta, self.config, self.ambiente())
+        return preparacao.rodar(self.pasta, self.config, self.ambiente(), painel)
 
     def ja_caiu(self) -> None:
         """Anota a queda do passo 6, para a preparacao terminar sem SIGKILL."""

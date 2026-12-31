@@ -12,6 +12,7 @@ from experimento import (backup, bateria, conferencia, configuracao, ensaio, exe
                          preparacao, relatorio, relatorio_preparacao, status, travas)
 from experimento.campanha import Campanha
 from experimento.plano import BATERIAS
+from experimento.progresso import Painel
 
 SO_EM_TERMINAL = ("preparar", "liberar", "bateria")  # REQ-X04
 NAO_MEXE_EM_NADA = ("status", "pausar")             # os outros sao de instancia unica (REQ-E11)
@@ -33,12 +34,17 @@ def construir() -> int:
         ("Gerando as imagens de B e C", ["docker", "compose", "build", "gateway", "adquirente"]),
         ("Baixando as imagens do k6 e do PostgreSQL", ["docker", "compose", "pull", "gerador", "postgres"]),
     ]
-    for descricao, comando in passos:
-        print(f"{descricao}...", flush=True)
-        if subprocess.run(comando, cwd=configuracao.RAIZ, env=ambiente).returncode != 0:
-            print(f"Falhou: {' '.join(comando)}\nVeja o erro acima, corrija e rode ./exp construir de novo.",
-                  file=sys.stderr)
-            return 1
+    with Painel("Construir", config, conta="Passos") as painel:
+        for descricao, comando in painel.cada("compilacao e imagens", passos):
+            print(f"{descricao}...", flush=True)
+            painel.fase(descricao)
+            # A saida fica guardada: o docker desenha a sua propria barra, por cima do painel.
+            r = subprocess.run(comando, cwd=configuracao.RAIZ, env=ambiente, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True, errors="replace")
+            if r.returncode != 0:
+                print(f"{r.stdout}\nFalhou: {' '.join(comando)}\n"
+                      "Veja o erro acima, corrija e rode ./exp construir de novo.", file=sys.stderr)
+                return 1
     print("Pronto: as quatro imagens existem. Proximo passo: ./exp ensaio.")
     return 0
 

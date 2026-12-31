@@ -9,10 +9,10 @@ import shutil
 import sys
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from rich.console import Console, Group
 from rich.live import Live
@@ -30,16 +30,26 @@ PARTES = (("gateway", "B (gateway)"), ("adquirente", "C (adquirente)"), ("gerado
           ("postgres", "PostgreSQL"))
 S = 1_000_000_000
 GB = 1024**3
+T = TypeVar("T")
 
 
 class Painel:
     """Usar com `with`. Sem terminal, ou fora do `with`, so guarda o que lhe dizem e nada aparece."""
 
     def __init__(self, titulo: str = "", config: dict[str, Any] | None = None, previstos: Sequence[float] = (),
-                 console: Console | None = None) -> None:
-        """previstos: a duracao esperada de cada teste, em s, na ordem em que rodam."""
+                 console: Console | None = None, conta: str = "Testes", rodape: str = "Ctrl+C para parar",
+                 limite_s: float | None = None) -> None:
+        """previstos: a duracao esperada de cada teste, em s, na ordem em que rodam.
+
+        conta: o que a primeira barra conta. Se nao forem testes, os conteineres nao aparecem.
+        limite_s: quando o comando para, haja ou nao o que rodar (REQ-E08).
+        """
         self._titulo, self._config, self._previstos = titulo, config or {}, list(previstos)
-        self._console = console
+        self._console, self._conta, self._rodape, self._limite_s = console, conta, rodape, limite_s
+        self._total: int | None = None  # so de `cada`; nos testes, a conta sai de `_previstos`
+        self._depois_s = 0.0
+        self._na_fila = False
+        self._aviso = ""
         self._comeco = time.monotonic()
         self._teste, self._comeco_do_teste = "", self._comeco
         self._feitos = self._invalidos = 0
@@ -53,13 +63,38 @@ class Painel:
 
     # --- o que o programa conta ---
 
-    def teste(self, descricao: str) -> None:
-        self._teste, self._comeco_do_teste = descricao, time.monotonic()
+    def fila(self, prontos: int, previstos: Sequence[float], depois_s: float = 0) -> None:
+        """O que o disco diz agora: quantos ja acabaram e a duracao esperada de cada um que falta, o atual primeiro.
+
+        depois_s: o que vem quando a fila acabar.
+        """
+        self._feitos, self._previstos, self._depois_s = prontos, list(previstos), depois_s
+
+    def teste(self, descricao: str, na_fila: bool = True) -> None:
+        """na_fila=False: a barra nao o conta."""
+        self._teste, self._comeco_do_teste, self._na_fila = descricao, time.monotonic(), na_fila
         self._fases, self._recursos = [], ()
 
     def terminou(self, valido: bool) -> None:
         self._feitos += 1
+        self._previstos = self._previstos[1:]
         self._invalidos += not valido
+        self._na_fila = False
+
+    def cada(self, nome: str, itens: Iterable[T]) -> Iterator[T]:
+        """Os mesmos itens, contados na barra enquanto passam."""
+        itens = list(itens)
+        self.fase(nome)
+        self._comeco_do_teste = time.monotonic()
+        for feitos, item in enumerate(itens):
+            self._feitos, self._total = feitos, len(itens)
+            yield item
+        self._feitos, self._total = len(itens), len(itens)
+
+    def avisar(self, texto: str) -> bool:
+        """Poe o texto no painel. False se ele nao esta na tela. So guarda: um tratador de sinal pode chamar."""
+        self._aviso = texto
+        return self._thread.is_alive()
 
     def fase(self, nome: str, dura_s: float | None = None) -> None:
         agora = time.monotonic_ns()
@@ -81,6 +116,7 @@ class Painel:
     # --- a tela ---
 
     def __enter__(self) -> "Painel":
+        self._comeco = self._comeco_do_teste = time.monotonic()
         with contextlib.suppress(Exception):
             console = self._console or Console()
             if console.is_terminal and not console.is_dumb_terminal:
@@ -109,19 +145,23 @@ class Painel:
     def _desenhar(self) -> Any:
         # `print` tambem passa por aqui, na thread do teste: nenhum erro pode sair.
         try:
-            return Panel(Group(self._andamento(), Text(), self._uso()), title=self._titulo, title_align="left",
-                         subtitle="Ctrl+C para parar", subtitle_align="right", border_style="cyan")
+            partes = Group(self._andamento(), Text(self._aviso, style="bold yellow"), self._uso())
+            return Panel(partes, title=self._titulo, title_align="left", subtitle=self._rodape, subtitle_align="right",
+                         border_style="cyan")
         except Exception as erro:
             return Text(f"(painel indisponivel: {type(erro).__name__})")
 
     def _andamento(self) -> Table:
-        total, agora = len(self._previstos), time.monotonic()
+        de_testes, agora = self._conta == "Testes", time.monotonic()
+        faltam = len(self._previstos) if self._total is None else self._total - self._feitos
+        total = self._feitos + faltam
         tabela = Table.grid(padding=(0, 2))
         tabela.add_column(style="bold")
         tabela.add_column(width=30)
         tabela.add_column()
-        tabela.add_row("Testes", _barra(self._feitos, total),
-                       f"{self._feitos} de {total} prontos, {self._invalidos} invalidos; faltam {total - self._feitos}")
+        if total:
+            tabela.add_row(self._conta, _barra(self._feitos, total), f"{self._feitos} de {total} prontos"
+                           + (f", {self._invalidos} invalidos" if de_testes else "") + f"; faltam {faltam}")
         nome, inicio, fim = self._fase_atual()
         passou = (time.monotonic_ns() - inicio) / S
         if fim is None:
@@ -131,9 +171,13 @@ class Painel:
             tabela.add_row("Fase", _barra(min(passou, dura), dura),
                            f"{nome}: {_relogio(min(passou, dura))} de {_relogio(dura)}")
         falta = self._falta_s(agora)
-        fim_previsto = datetime.now() + timedelta(seconds=falta)
-        tabela.add_row("Agora", Text(self._teste or "-"), f"neste teste ha {_relogio(agora - self._comeco_do_teste)}")
-        tabela.add_row("Tempo", Text(f"{_relogio(agora - self._comeco)} desde o inicio"),
+        ate_o_limite = float("inf") if self._limite_s is None else self._limite_s - (agora - self._comeco)
+        fim_previsto = datetime.now() + timedelta(seconds=min(falta, max(0, ate_o_limite)))
+        if self._teste:
+            tabela.add_row("Agora", Text(self._teste), f"neste teste ha {_relogio(agora - self._comeco_do_teste)}")
+        tabela.add_row("Tempo", Text(f"{_relogio(agora - self._comeco)} desde o inicio"), "" if not falta else
+                       f"faltam ~{_relogio(falta)} nesta etapa" if self._total else
+                       f"faltam ~{_relogio(falta)}; para no limite, ~{fim_previsto:%H:%M}" if falta > ate_o_limite else
                        f"faltam ~{_relogio(falta)}; fim previsto ~{fim_previsto:%H:%M}")
         return tabela
 
@@ -143,18 +187,20 @@ class Painel:
         return next((f for f in reversed(fases) if f[1] <= agora), fases[0])
 
     def _falta_s(self, agora: float) -> float:
-        restantes = self._previstos[self._feitos:]
-        if not restantes:
-            return 0
-        no_atual = agora - self._comeco_do_teste if self._teste else 0
-        return max(0, restantes[0] - no_atual) + sum(restantes[1:])
+        if self._total:  # sem previsao: no ritmo ate aqui
+            passou = agora - self._comeco_do_teste
+            return passou * (self._total - self._feitos) / self._feitos if self._feitos else 0
+        if not self._previstos:
+            return self._depois_s
+        no_atual = agora - self._comeco_do_teste if self._na_fila else 0
+        return max(0, self._previstos[0] - no_atual) + sum(self._previstos[1:]) + self._depois_s
 
     def _uso(self) -> Table:
         tabela = Table(box=None, padding=(0, 1), header_style="bold")
         for titulo in ("Recursos", "CPU", "em uso", "sobra", "Memoria", "em uso", "sobra"):
             tabela.add_column(titulo, justify="right" if titulo in ("em uso", "sobra") else "left")
         recentes = self._leituras_recentes()
-        for parte, nome in PARTES:
+        for parte, nome in PARTES if self._conta == "Testes" else ():
             cota = self._config["recursos"][parte]
             nucleos, limite = len(cpus(cota["cpus"])), bytes_de(cota["memoria"])
             leitura = recentes.get(parte, {})

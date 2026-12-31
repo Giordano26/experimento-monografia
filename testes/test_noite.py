@@ -2,12 +2,14 @@
 
 import dataclasses
 import http.client
+import io
 import json
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+from rich.console import Console
 
 import campanha_pronta
 from bateria_simulada import Executor
@@ -15,6 +17,7 @@ from campanha_pronta import PROJETO
 from experimento import configuracao, execucao, noite, status, travas
 from experimento.bateria import Fim
 from experimento.execucao import Teste, TesteInterrompido
+from experimento.progresso import Painel
 from experimento.travas import Recusa
 from noite_simulada import Noite, no_teste, config, ctrl_c, pasta, plano_curto, pronta, proximo  # noqa: F401
 
@@ -92,7 +95,7 @@ def executor_do_comando(monkeypatch, tmp_path, executar):
     monkeypatch.setattr(configuracao, "pasta_da_campanha", lambda _: tmp_path)
     monkeypatch.setattr(execucao, "executar", executar)
 
-    def rodar(*argumentos):
+    def rodar(*argumentos, painel):
         entregue.append(argumentos[6])
         return noite.Resultado(Fim.TERMINOU, "")
     monkeypatch.setattr(noite, "rodar", rodar)
@@ -102,7 +105,7 @@ def executor_do_comando(monkeypatch, tmp_path, executar):
 
 def test_req_f02_a_bateria_usa_o_x_medido_e_nao_o_nominal(monkeypatch, tmp_path):
     usados = []
-    executar = executor_do_comando(monkeypatch, tmp_path, lambda teste, config, x, pasta, hash_configuracao:
+    executar = executor_do_comando(monkeypatch, tmp_path, lambda teste, config, x, pasta, hash_configuracao, painel:
                                    usados.append((x, hash_configuracao)))
     executar(Teste("r1", "1", "base", "S0"), tmp_path)
     assert usados == [(277, "h")]
@@ -221,3 +224,47 @@ def test_spec_11_status_com_a_bateria_rodando_nao_le_os_dados(pronta, plano_curt
         pronta.rodar(executar=no_teste(2, olhar))
     assert "bateria 1" in textos[0] and plano_curto[1].id in textos[0]
     assert "./exp pausar" in proximo(textos[0])
+
+
+# --- REQ-X06 ---
+
+class Anota(Painel):
+    """Um painel que guarda o que lhe dizem."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.filas, self.testes = [], []
+
+    def fila(self, prontos, previstos, depois_s=0) -> None:
+        self.filas.append((prontos, len(previstos)))
+        super().fila(prontos, previstos, depois_s)
+
+    def teste(self, descricao, na_fila=True) -> None:
+        self.testes.append((descricao.split(",")[0], na_fila))
+        super().teste(descricao, na_fila)
+
+
+def test_req_x06_a_bateria_conta_ao_painel_o_que_falta_segundo_o_disco(pronta, plano_curto):
+    primeiro, segundo = (f"{t.combinacao} em {t.cenario}" for t in plano_curto[:2])
+    painel = Anota()
+    pronta.rodar(executar=no_teste(1, ctrl_c), painel=painel)
+    assert painel.filas == [(0, 2), (0, 2)]
+    assert painel.testes == [("referencia: base em S0", False), ("referencia: blk em SA1", False), (primeiro, True)]
+    retomada = Anota()
+    pronta.rodar(painel=retomada)
+    assert retomada.filas == [(1, 1), (1, 1)] and (segundo, True) in retomada.testes
+
+
+def test_req_x06_invalido_volta_para_a_conta(pronta):
+    painel = Anota()
+    pronta.rodar(executar=Executor(invalido=lambda t: t.tentativa == 1 and t.posicao_na_combinacao == 1), painel=painel)
+    assert painel._invalidos >= 1
+    assert painel.filas[-1] == (1, 1), "o refeito e o ultimo, e so falta ele"
+
+
+def test_req_x06_painel_quebrado_nao_para_a_bateria(pronta, monkeypatch):
+    monkeypatch.setattr(Painel, "_andamento", lambda self: 1 / 0)
+    monkeypatch.setattr("experimento.progresso.INTERVALO_S", 0.01)
+    console = Console(file=io.StringIO(), force_terminal=True, _environ={"TERM": "xterm"})
+    assert pronta.rodar(painel=Painel("Bateria 1", pronta.config, console=console)).fim is Fim.TERMINOU
+    assert "painel indisponivel" in console.file.getvalue()

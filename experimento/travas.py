@@ -87,8 +87,9 @@ def esquecer_pausa() -> None:
 class CtrlC:
     """Usar com `with`. O primeiro Ctrl+C so anota o pedido; o segundo levanta KeyboardInterrupt."""
 
-    def __init__(self) -> None:
-        self._vezes = 0
+    def __init__(self, avisar: Callable[[str], bool] = lambda _: False) -> None:
+        """avisar: o do painel. Se devolver False, o aviso vai direto para o terminal."""
+        self._vezes, self._avisar = 0, avisar
 
     @property
     def pedido(self) -> bool:
@@ -103,10 +104,13 @@ class CtrlC:
 
     def _tratar(self, *_: Any) -> None:
         self._vezes += 1
-        # os.write: print pode falhar se o sinal chegar no meio de outro print
         if self._vezes == 1:
-            os.write(2, b"\nVou parar depois do teste atual (ate ~6 min). "
-                        b"Para parar ja, Ctrl+C de novo: o teste atual sera refeito.\n")
+            self._dizer("Vou parar depois do teste atual (ate ~6 min). "
+                        "Para parar ja, Ctrl+C de novo: o teste atual sera refeito.")
         elif self._vezes == 2:  # as seguintes nao interrompem a limpeza
-            os.write(2, b"\nParando agora. Espere a limpeza.\n")
+            self._dizer("Parando agora. Espere a limpeza.")
             raise KeyboardInterrupt
+
+    def _dizer(self, texto: str) -> None:
+        if not self._avisar(texto):
+            os.write(2, f"\n{texto}\n".encode())  # print pode falhar se o sinal chegar no meio de outro print

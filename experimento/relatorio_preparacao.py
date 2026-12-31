@@ -13,6 +13,7 @@ from experimento.calibracao import EVENTO_QUEDA, TESTE_DA_QUEDA, Medir
 from experimento.campanha import Tentativa
 from experimento.liberacao import CALIBRACAO, Projeto
 from experimento.plano import BATERIAS
+from experimento.progresso import Painel
 from experimento.relatorio import COM_LIMITE_DE_MEMORIA, PARTES, horas_previstas, maior, numero, recursos, tabela
 from experimento.travas import Recusa
 
@@ -34,6 +35,7 @@ class _Dados:
     diario: list[dict[str, Any]]
     lidas: dict[str, list[Tentativa]]
     medir: Medir
+    painel: Painel
     fora: list[str] = field(default_factory=list)        # cada secao acrescenta o que achar fora da faixa
     diferentes: list[str] = field(default_factory=list)  # do previsto
 
@@ -61,18 +63,19 @@ def arquivo(pasta: Path) -> Path:
 
 
 def gravar(pasta: Path, config: dict[str, Any], projeto: Projeto, medir: Medir) -> Path:
-    texto = gerar(pasta, config, projeto, medir)
+    with Painel("Relatorio", config, conta="Testes lidos") as painel:
+        texto = gerar(pasta, config, projeto, medir, painel)
     arquivo(pasta).parent.mkdir(exist_ok=True)
     arquivo(pasta).write_text(texto, encoding="utf-8")
     return arquivo(pasta)
 
 
-def gerar(pasta: Path, config: dict[str, Any], projeto: Projeto, medir: Medir) -> str:
+def gerar(pasta: Path, config: dict[str, Any], projeto: Projeto, medir: Medir, painel: Painel | None = None) -> str:
     if not (pasta / CALIBRACAO).exists():
         raise _sem_preparacao()
     campanha = calibracao.campanha_da_preparacao(pasta, config)
     d = _Dados(config, json.loads((pasta / CALIBRACAO).read_text(encoding="utf-8")), campanha.diario(),
-               calibracao.ler(campanha, config), medir)
+               calibracao.ler(campanha, config), medir, painel or Painel())
     _invalidos(d)
     secoes = [_maquina(d), _gerador(d), _capacidade(d), _ensaio(d), _variacao(d), _queda(d), _internas(d), _tempo(d),
               _liberar(d, pasta, projeto)]
@@ -194,7 +197,7 @@ def _capacidade(d: _Dados) -> str:
 
 def _ensaio(d: _Dados) -> str:
     linhas = []
-    for teste in calibracao.testes_do_ensaio():
+    for teste in d.painel.cada("ensaio dos cenarios", calibracao.testes_do_ensaio()):
         celula = [f"`{teste.combinacao}`", teste.cenario]
         previsto = criterios.Y_PREVISTO[teste.combinacao][teste.cenario]
         t = _representante(d, teste.id)
@@ -231,7 +234,7 @@ def _variacao(d: _Dados) -> str:
         for t in filter(None, validas):
             coorte = d.config["cenarios"][grupo[1]]["coorte"]
             _conferir_memoria(d, t, recursos(t, coorte)[1])
-        valores[grupo] = [d.medir(t, d.config)["y"] for t in validas if t]
+        valores[grupo] = [d.medir(t, d.config)["y"] for t in d.painel.cada("variacao normal", filter(None, validas))]
     completos = all(len(ys) == criterios.PREPARACAO_REPETICOES for ys in valores.values())
     delta = calibracao.delta(map(calibracao.amplitude, valores.values()), d.config) if completos else None
     alerta = "-"

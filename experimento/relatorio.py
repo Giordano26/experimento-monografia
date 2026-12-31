@@ -13,6 +13,7 @@ from experimento import bateria, conferencia, configuracao, criterios, liberacao
 from experimento.bateria import EXTRA
 from experimento.campanha import Campanha, Situacao, Tentativa
 from experimento.plano import BATERIAS, Planejado
+from experimento.progresso import Painel
 from experimento.travas import Recusa
 
 PARTES = {"gateway": "B", "adquirente": "C", "gerador": "k6", "postgres": "banco"}
@@ -36,7 +37,8 @@ def comando(qual: int | str) -> int:
 def gravar(campanha: Campanha, config: dict[str, Any], qual: int | str,
            medir: conferencia.Medir = conferencia.medir_do_disco) -> Path:
     arquivo = campanha.pasta / "relatorios" / f"bateria-{qual}.md"
-    texto = gerar(campanha, config, qual, medir)
+    with Painel("Relatorio", config, conta="Testes lidos") as painel:
+        texto = gerar(campanha, config, qual, medir, painel)
     arquivo.parent.mkdir(exist_ok=True)
     arquivo.write_text(texto, encoding="utf-8")
     return arquivo
@@ -56,7 +58,9 @@ class _Chamada:
         return self.inicio <= quando and (self.proxima is None or quando < self.proxima)
 
 
-def gerar(campanha: Campanha, config: dict[str, Any], qual: int | str, medir: conferencia.Medir) -> str:
+def gerar(campanha: Campanha, config: dict[str, Any], qual: int | str, medir: conferencia.Medir,
+          painel: Painel | None = None) -> str:
+    painel = painel or Painel()
     diario = campanha.diario()
     chamadas = _chamadas(diario, qual)
     calibracao, liberada = liberacao.preparacao_concluida(campanha.pasta), liberacao.liberada(campanha.pasta)
@@ -64,7 +68,7 @@ def gerar(campanha: Campanha, config: dict[str, Any], qual: int | str, medir: co
         raise Recusa(f"A bateria {qual} ainda nao rodou nesta campanha. Proximo passo: ./exp status")
 
     todos = plano.gerar(config)
-    lidas = {t.id: campanha.tentativas(t.id) for t in todos}
+    lidas = {t.id: campanha.tentativas(t.id) for t in painel.cada("leitura dos testes", todos)}
     if qual == EXTRA:  # os que ela rodou e os que ainda faltam
         feitas = {id_: [t for t in ts if any(c.contem(t) for c in chamadas)] for id_, ts in lidas.items()}
         testes = [t for t in todos if feitas[t.id]
@@ -84,7 +88,7 @@ def gerar(campanha: Campanha, config: dict[str, Any], qual: int | str, medir: co
         _interrupcoes(campanha, diario, chamadas, testes, qual),
         _referencias(referencias, calibracao["referencias"], diario, qual, config, medir),
         _invalidos(gravadas, todos, lidas),
-        _saude(gravadas, config),
+        _saude(gravadas, config, painel),
         _invariantes([a for _, a in gravadas] + referencias),
         _tempo(campanha, config, qual, chamadas, todos, lidas, calibracao["duracaoS"]),
         _backup(diario, chamadas),
@@ -199,11 +203,11 @@ def _invalidos(gravadas: list[tuple[Planejado, Tentativa]], todos: list[Planejad
     return texto
 
 
-def _saude(gravadas: list[tuple[Planejado, Tentativa]], config: dict[str, Any]) -> str:
+def _saude(gravadas: list[tuple[Planejado, Tentativa]], config: dict[str, Any], painel: Painel) -> str:
     if not gravadas:
         return "## Saúde\nNenhum teste gravado."
     feitas = [(f"{t.id}, tentativa {a.numero}", a.manifesto["validade"],
-               *recursos(a, config["cenarios"][t.cenario]["coorte"])) for t, a in gravadas]
+               *recursos(a, config["cenarios"][t.cenario]["coorte"])) for t, a in painel.cada("CPU e memoria", gravadas)]
 
     def valores(criterio: str) -> list[Any]:
         return [validade["criterios"][criterio]["valor"] for _, validade, _, _ in feitas]

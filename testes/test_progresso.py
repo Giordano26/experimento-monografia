@@ -2,12 +2,13 @@
 
 import io
 import os
+import signal
 import time
 
 import pytest
 from rich.console import Console
 
-from experimento import configuracao, progresso
+from experimento import configuracao, progresso, travas
 from experimento.coletor import cpus
 from experimento.progresso import Painel
 
@@ -38,6 +39,65 @@ def test_req_x06_mostra_o_teste_quantos_faltam_e_o_tempo():
     assert "Ensaio" in texto and "base em SA1" in texto
     assert "1 de 3 prontos, 1 invalidos; faltam 2" in texto
     assert "faltam ~2:59" in texto or "faltam ~3:00" in texto
+
+
+def test_req_x06_a_fila_vem_de_quem_roda_e_pode_crescer():
+    """Um invalido volta para a fila, e uma bateria retomada nao comeca do zero."""
+    painel = Painel("Bateria 1", CONFIG)
+    painel.fila(100, [60, 60], depois_s=480)
+    assert "100 de 102 prontos, 0 invalidos; faltam 2" in desenho(painel)
+    assert "faltam ~10:00" in desenho(painel)
+    painel.teste("base em S0")
+    painel.terminou(valido=False)
+    painel.fila(100, [60, 75])
+    assert "100 de 102 prontos, 1 invalidos; faltam 2" in desenho(painel)
+
+
+def test_req_x06_teste_fora_da_fila_nao_gasta_o_tempo_do_primeiro():
+    painel = Painel("", CONFIG, [60])
+    painel.teste("referencia: base em S0", na_fila=False)
+    assert painel._falta_s(time.monotonic() + 30) == 60
+
+
+def test_req_e08_o_painel_diz_se_a_bateria_vai_parar_no_limite():
+    assert "para no limite" in desenho(Painel("", CONFIG, [600], limite_s=300))
+    assert "fim previsto" in desenho(Painel("", CONFIG, [600], limite_s=900))
+
+
+def test_req_x06_conta_itens_que_nao_sao_testes():
+    painel = Painel("Backup", CONFIG, conta="Arquivos")
+    vistos = []
+    for item in painel.cada("copia", ["a", "b", "c"]):
+        vistos.append(item)
+        if item == "c":
+            texto = desenho(painel)
+    assert vistos == ["a", "b", "c"]
+    assert "Arquivos" in texto and "2 de 3 prontos; faltam 1" in texto and "copia" in texto
+    assert "B (gateway)" not in texto and "Maquina" in texto and "invalidos" not in texto
+    assert "3 de 3 prontos; faltam 0" in desenho(painel)
+
+
+def test_req_x06_cada_sem_itens_nao_falha():
+    painel = Painel("Backup", CONFIG, conta="Arquivos")
+    assert list(painel.cada("copia", [])) == []
+    assert "indisponivel" not in desenho(painel)
+
+
+def test_req_e10_o_aviso_do_ctrl_c_fica_no_painel(monkeypatch, capfd):
+    monkeypatch.setattr(progresso, "INTERVALO_S", 0.01)
+    console = tela()
+    with Painel("", CONFIG, [60], console) as painel, travas.CtrlC(painel.avisar) as ctrl_c:
+        signal.raise_signal(signal.SIGINT)
+        time.sleep(0.05)
+        assert ctrl_c.pedido
+    assert "Vou parar depois do teste atual" in console.file.getvalue()
+    assert "Vou parar" not in capfd.readouterr().err
+
+
+def test_req_e10_sem_painel_na_tela_o_aviso_do_ctrl_c_vai_para_o_terminal(capfd):
+    with Painel("", CONFIG, [60]) as painel, travas.CtrlC(painel.avisar):
+        signal.raise_signal(signal.SIGINT)
+    assert "Vou parar depois do teste atual" in capfd.readouterr().err
 
 
 def test_req_x06_as_fases_da_carga_seguem_o_relogio_do_teste(monkeypatch):

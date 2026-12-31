@@ -11,6 +11,7 @@ from experimento.bateria import Fim, Parar, Resultado
 from experimento.campanha import Campanha, Tentativa
 from experimento.execucao import Teste, TesteInterrompido
 from experimento.maquina import Item
+from experimento.progresso import Painel
 
 LATENCIA = ("base", "S0")  # passo 2
 VAZAO = ("blk", "SA1")     # passo 3; repetido no fim da bateria
@@ -21,7 +22,10 @@ Medir = Callable[[Tentativa, dict[str, Any]], Mapping[str, float]]
 def verificar() -> int:
     """Confere a maquina. Nao le nem escreve na campanha."""
     print("Conferindo a maquina (~30 s)...", flush=True)
-    itens = maquina.conferir(configuracao.carregar())
+    config = configuracao.carregar()
+    with Painel("Verificar", config, conta="Itens") as painel:
+        painel.fase("conferencia da maquina")
+        itens = maquina.conferir(config)
     maquina.mostrar(itens)
     if faltas := maquina.faltas(itens):
         print(_letras_grandes("NÃO RODE") + "\n" + faltas + "\nProximo passo: corrija e rode ./exp verificar de novo.")
@@ -39,15 +43,17 @@ class Conferencia:
     """A de uma chamada de ./exp bateria."""
 
     def __init__(self, campanha: Campanha, config: dict[str, Any], qual: int | str, referencias: Mapping[str, float],
-                 executar: Callable[[Teste, Path], Any], medir: Medir = medir_do_disco) -> None:
+                 executar: Callable[[Teste, Path], Any], medir: Medir = medir_do_disco, painel: Painel | None = None) -> None:
         """referencias: as de calibracao.json."""
         self._campanha, self._config, self._qual = campanha, config, qual
         self._referencias, self._executar, self._medir = referencias, executar, medir
+        self._painel = painel or Painel()
 
     def no_inicio(self, bloqueio: Callable[[], str | None], conferir_maquina: Callable[[], list[Item]],
                   parar: Parar) -> tuple[Fim, str] | None:
         """None: pode rodar. bloqueio: por que a liberacao nao vale, ou None."""
         print("\nConferencia do inicio da noite. Passo 1: a maquina.", flush=True)
+        self._painel.fase("conferencia da maquina")
         motivo = bloqueio()
         itens = [Item("Hash da configuracao", "mudou" if motivo else "igual ao liberado", "igual ao liberado",
                       motivo is None, motivo or ""), *conferir_maquina()]
@@ -100,6 +106,7 @@ class Conferencia:
         uso = f"ref-b{self._qual}-{momento}"
         id_teste = configuracao.id_teste(uso, combinacao, cenario)
         numero, pasta = self._campanha.abrir_conferencia(id_teste)
+        self._painel.teste(f"referencia: {combinacao} em {cenario}", na_fila=False)
         self._executar(Teste(uso=uso, n="ref", combinacao=combinacao, cenario=cenario, tentativa=numero,
                              bateria=self._qual if isinstance(self._qual, int) else 0), pasta)
         feita = self._campanha.concluir_conferencia(id_teste, numero)

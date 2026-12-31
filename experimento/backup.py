@@ -8,13 +8,15 @@ from pathlib import Path
 from typing import Any
 
 from experimento.campanha import Campanha
+from experimento.progresso import Painel
 
 
 def fazer(campanha: Campanha, config: dict[str, Any]) -> bool:
     """Copia, mostra e registra no diario. False se algum arquivo ficou sem copia conferida."""
     destino = Path(config["backup"]["destino"]) / campanha.pasta.name
     print(f"Copiando para {destino}...", flush=True)
-    conferidos, copiados, falhas = _copiar(campanha.pasta, destino)
+    with Painel("Backup", config, conta="Arquivos") as painel:
+        conferidos, copiados, falhas = _copiar(campanha.pasta, destino, painel)
     with contextlib.suppress(OSError):  # com o disco cheio, a mensagem ainda tem de chegar a tela
         campanha.registrar("backup", destino=str(destino), arquivos=conferidos, copiados=copiados, falhas=falhas)
     if falhas:
@@ -26,11 +28,11 @@ def fazer(campanha: Campanha, config: dict[str, Any]) -> bool:
     return True
 
 
-def _copiar(origem: Path, destino: Path) -> tuple[int, int, list[str]]:
+def _copiar(origem: Path, destino: Path, painel: Painel) -> tuple[int, int, list[str]]:
     """Quantos arquivos conferem, quantos deles foram copiados agora, e as falhas."""
     conferidos = copiados = 0
     falhas = []
-    for arquivo in sorted(p for p in origem.rglob("*") if p.is_file()):
+    for arquivo in painel.cada("copia e conferencia", sorted(p for p in origem.rglob("*") if p.is_file())):
         relativo = arquivo.relative_to(origem)
         if relativo.parts[0] == "em_andamento":
             continue
